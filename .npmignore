@@ -1,0 +1,6 @@
+.github/
+tests/
+.gitignore
+.npmignore
+*.md
+!README.md

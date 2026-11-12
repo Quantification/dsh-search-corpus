@@ -1,0 +1,40 @@
+# Node
+node_modules/
+.pnpm-store/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build / compiled output
+lib/*.js.map
+lib/*.tsbuildinfo
+coverage/
+dist/
+
+# Local runtime artifacts
+*.db/
+.xapian/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+.venv/
+.pytest_cache/
+.mypy_cache/
+.coverage

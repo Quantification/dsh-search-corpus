@@ -1,0 +1,3 @@
+- insert:
+    - id: xapian-search
+      name: dsh-xapian-search
