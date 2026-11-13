@@ -8,7 +8,7 @@ export interface XapianSearchConfig {
 	python?: string;
 }
 
-export declare const name: "xapian-search";
+export declare const name: "search-corpus";
 export declare const inject: readonly string[];
 export declare const Config: z.ZodType<XapianSearchConfig>;
 export declare function apply(ctx: any, config: XapianSearchConfig): void;

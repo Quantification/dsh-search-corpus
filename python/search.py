@@ -15,7 +15,7 @@ import sys
 import xapian
 
 
-def search_docs(db_path, query_str, limit=5):
+def search_corpus(db_path, query_str, limit=5):
     if not os.path.isdir(db_path):
         return [{"error": f"xapian database not found: {db_path}"}]
 
@@ -57,7 +57,7 @@ def main():
     parser.add_argument("--limit", type=int, default=5, help="Max results to return.")
     args = parser.parse_args()
 
-    results = search_docs(args.db_path, args.query, args.limit)
+    results = search_corpus(args.db_path, args.query, args.limit)
     for result in results:
         print(json.dumps(result, ensure_ascii=False))
 

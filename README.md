@@ -1,4 +1,4 @@
-# dsh-xapian-search
+# dsh-search-corpus
 
 DSH plugin (bundle) that wraps [Xapian](https://xapian.org/) full-text search over an arbitrary text corpus.
 
@@ -6,9 +6,8 @@ This repository contains the **plugin package only**. The text corpus and the ge
 
 ## What it provides
 
-- `search_docs` — locates relevant sections in the configured text corpus (returns compact pointers).
-- `read_doc_lines` — fetches exact, line-numbered content from a specific section of a corpus file.
-- A system-prompt hint so agents know when to use the tools.
+- `search_corpus` — locates relevant sections in the configured text corpus (returns compact pointers).
+- A system-prompt hint so agents know when to use the tool.
 
 Bundled Python helpers live in [python/indexer.py](python/indexer.py) and [python/search.py](python/search.py).
 
@@ -24,32 +23,32 @@ Bundled Python helpers live in [python/indexer.py](python/indexer.py) and [pytho
 Install the bundle from this repository (local path or Git URL), for example with DSH plugin management for the target profile:
 
 ```bash
-dsh plugin install /absolute/path/to/dsh-xapian-search
+dsh plugin install /absolute/path/to/dsh-search-corpus
 # or, once published/hosted:
-# dsh plugin install github:yourname/dsh-xapian-search
+# dsh plugin install github:yourname/dsh-search-corpus
 ```
 
 The package is a DSH bundle ([cordis.patch.yml](cordis.patch.yml)) and can also be installed via `plugin_manager` with `action: install_bundle` and this package directory as `target`.
 
 ## Configure
 
-Set plugin configuration for the inserted `xapian-search` entry (profile patch / plugin config UI):
+Set plugin configuration for the inserted `search-corpus` entry (profile patch / plugin config UI):
 
 ```yaml
 docsDir: /absolute/path/to/your/text-corpus
-# Optional: defaults to ~/.local/share/dsh/xapian-search/xapian_db
+# Optional: defaults to ~/.local/share/dsh/search-corpus/xapian_db
 # dbPath: /absolute/path/to/xapian_db
 # Optional: defaults to python3
 # python: python3
 ```
 
 - `docsDir` (required): absolute path to the text corpus root.
-- `dbPath` (optional): absolute path to the Xapian database directory. If omitted, the plugin uses a per-user data path under `~/.local/share/dsh/xapian-search/xapian_db`.
+- `dbPath` (optional): absolute path to the Xapian database directory. If omitted, the plugin uses a per-user data path under `~/.local/share/dsh/search-corpus/xapian_db`.
 - `python` (optional): Python interpreter used to run the bundled scripts; it must be able to `import xapian`.
 
 ## Usage
 
-Use the `search_docs` tool to locate relevant sections in the configured text corpus, then `read_doc_lines` to fetch the exact, line-numbered content of a hit's path/line range.
+Use the `search_corpus` tool to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; fetch the exact content of a hit's line range with the standard read tool using those 1-based, inclusive line offsets.
 
 The bundled Python helpers (`python/indexer.py`, `python/search.py`) remain available for manual corpus indexing/searching if needed outside DSH.
 

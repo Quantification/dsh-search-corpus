@@ -1,10 +1,10 @@
 {
-  "name": "dsh-xapian-search",
+  "name": "@quantification/dsh-search-corpus",
   "version": "0.1.0",
   "description": "DSH plugin that provides Xapian full-text search and indexing tools for an arbitrary text corpus.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yourname/dsh-xapian-search.git",
+    "url": "git+https://github.com/yourname/dsh-search-corpus.git",
     "directory": "."
   },
   "private": false,
