@@ -1,14 +1,12 @@
 import { z } from "@deepseek-ai/schemastery";
 
-export const ConfigSchema: z.ZodType<XapianSearchConfig>;
+export const ConfigSchema: z.ZodType<SearchCorpusConfig>;
 
-export interface XapianSearchConfig {
+export interface SearchCorpusConfig {
 	docsDir: string;
-	dbPath?: string;
-	python?: string;
 }
 
 export declare const name: "search-corpus";
 export declare const inject: readonly string[];
-export declare const Config: z.ZodType<XapianSearchConfig>;
-export declare function apply(ctx: any, config: XapianSearchConfig): void;
+export declare const Config: z.ZodType<SearchCorpusConfig>;
+export declare function apply(ctx: any, config: SearchCorpusConfig): void;
