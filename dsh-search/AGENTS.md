@@ -36,7 +36,7 @@ From this directory, `npm run build` also works: npm adds every ancestor's `node
 
 This is a **contract / Service Definition** package, not an implementation:
 
-- Export types (`SearchRequest`, `SearchResult`) and an abstract `SearchService` — no algorithms, no ranking, no indexing, no engine-specific client.
+- Export types (`SearchRequest`, `SearchHit`, `SearchResult`) and an abstract `SearchService` — no algorithms, no ranking, no indexing, no engine-specific client.
 - No runtime dependencies. `peerDependencies` is `@deepseek-ai/cordis` only; the host supplies it.
 - This package must not import or reference any search engine or provider implementation. Providers import the contract, never the reverse.
 - Do not export an installable Cordis plugin row from this package unless that decision is made explicitly; the bundle rows currently live at the root in `cordis.patch.yml`.
