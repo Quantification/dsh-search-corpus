@@ -65,7 +65,7 @@ export function apply(ctx: any, config: { docsDir: string }): void {
 			result = await ctx.tools.execute({
 				callId: ToolCallId(`${exec.callId}:search-corpus`),
 				name: ENGINE_SEARCH_TOOL,
-				arguments: { query, limit: 10, workdir },
+				arguments: { query, limit: 20, workdir },
 				signal: exec.signal,
 				parent: exec.token,
 			});
