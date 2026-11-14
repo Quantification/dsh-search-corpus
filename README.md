@@ -1,79 +1,44 @@
 # dsh-search-corpus
 
-DSH plugin (bundle) that wraps [Xapian](https://xapian.org/) full-text search over an arbitrary text corpus.
+DSH plugin bundle providing full-text search over a local text corpus.
 
-This repository contains the **plugin package only**. The text corpus and the generated Xapian index are external/runtime data and are not stored in this repo.
+This repository is an npm-workspace monorepo with four packages. The text corpus and any generated index are external/runtime data and are not stored in this repo.
 
-## What it provides
+## Packages
 
-- `search_corpus` — locates relevant sections in the configured text corpus (returns compact pointers).
-- A system-prompt hint so agents know when to use the tool.
+| Directory | Package | Role |
+|---|---|---|
+| (root) | `@quantification/dsh-search-corpus` | Git + Cordis bundle root (codeless) |
+| `dsh-search/` | `@quantification/dsh-search` | Service Definition and contract for local-corpus search (bare skeleton) |
+| `dsh-lucivy/` | `@quantification/dsh-lucivy` | Lucivy-backed search engine provider for `@quantification/dsh-search` (no-op scaffold) |
+| `dsh-search-tool/` | `@quantification/dsh-search-tool` | Agent-facing tool plugin for local-corpus search |
 
-Bundled Python helpers live in [python/indexer.py](python/indexer.py) and [python/search.py](python/search.py).
+## Build and test
 
-## Prerequisites
-
-- A DSH runtime compatible with this bundle (`engines.dsh` in [package.json](package.json)).
-- Python 3 available on the host.
-- The Python Xapian bindings installed for that interpreter (package name varies by platform, e.g. `python3-xapian`).
-- A local text corpus directory. The corpus is configured at runtime; it is **not** part of this plugin.
-
-## Install
-
-Install the bundle from this repository (local path or Git URL), for example with DSH plugin management for the target profile:
+Install workspace dependencies (creates the workspace symlinks):
 
 ```bash
-dsh plugin install /absolute/path/to/dsh-search-corpus
-# or, once published/hosted:
-# dsh plugin install github:yourname/dsh-search-corpus
+npm install
 ```
 
-The package is a DSH bundle ([cordis.patch.yml](cordis.patch.yml)) and can also be installed via `plugin_manager` with `action: install_bundle` and this package directory as `target`.
+Build all packages that have a build step:
 
-## Configure
-
-Set plugin configuration for the inserted `search-corpus` entry (profile patch / plugin config UI):
-
-```yaml
-docsDir: /absolute/path/to/your/text-corpus
-# Optional: defaults to ~/.local/share/dsh/search-corpus/xapian_db
-# dbPath: /absolute/path/to/xapian_db
-# Optional: defaults to python3
-# python: python3
+```bash
+npm run build --workspaces --if-present
 ```
 
-- `docsDir` (required): absolute path to the text corpus root.
-- `dbPath` (optional): absolute path to the Xapian database directory. If omitted, the plugin uses a per-user data path under `~/.local/share/dsh/search-corpus/xapian_db`.
-- `python` (optional): Python interpreter used to run the bundled scripts; it must be able to `import xapian`.
+Run tests:
 
-## Usage
-
-Use the `search_corpus` tool to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; fetch the exact content of a hit's line range with the standard read tool using those 1-based, inclusive line offsets.
-
-The bundled Python helpers (`python/indexer.py`, `python/search.py`) remain available for manual corpus indexing/searching if needed outside DSH.
-
-Keep the corpus available at the same paths if you want previews/file references to resolve.
-
-## Repository layout
-
-```text
-.
-├─ cordis.patch.yml      # DSH bundle patch (inserts the plugin entry)
-├─ package.json          # bundle manifest and display resource exports
-├─ icon.svg              # plugin icon
-├─ locale/
-│  └─ en.json            # display metadata and strings
-├─ lib/
-│  ├─ index.js           # plugin implementation (tools + prompt section)
-│  └─ types/index.d.ts   # TypeScript declarations
-├─ python/
-│  ├─ indexer.py         # builds/refreshes the Xapian index
-│  └─ search.py          # queries the Xapian index
-└─ README.md
+```bash
+npm test --workspaces --if-present
 ```
 
-## Notes
+## Migration notes
 
-- The Xapian index stores absolute document paths from indexing time; reindex if the corpus moves.
-- Indexing currently walks the corpus and indexes `.md` files (simple refresh model that replaces documents by path).
-- License: see [package.json](package.json).
+- The bundle Cordis row id changed from `search-corpus` to `dsh-search-tool` (tool) plus a new `search-lucivy` row (provider). Existing profiles referencing `search-corpus` break — update them to the new ids; no compat shim is provided.
+- `icon.svg`, `locale/`, and the leftover Python helpers (`engine/python/`) were removed. They are not relocated or replaced; no instructions fetch them from another path.
+- The repository root directory name (`dsh-search-corpus`) and `.git/` are unchanged; moved files keep their history (`git log --follow`).
+
+## License
+
+MIT

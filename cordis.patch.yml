@@ -1,3 +1,5 @@
 - insert:
-    - id: search-corpus
-      name: "@quantification/dsh-search-corpus"
+    - id: dsh-search-tool
+      name: "@quantification/dsh-search-tool"
+    - id: search-lucivy
+      name: "@quantification/dsh-lucivy"

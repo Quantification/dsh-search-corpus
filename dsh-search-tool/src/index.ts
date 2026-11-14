@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
@@ -13,26 +13,25 @@ const pluginRoot = resolve(__dirname, "..");
 const ENGINE_SEARCH_TOOL = "search-corpus:search";
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
-const name = "search-corpus";
+export const name = "dsh-search-tool";
 /** DSH services this plugin requires before it can mount. */
-const inject = ["tools", "systemPrompt", "workingDirectory"];
+export const inject = ["tools", "systemPrompt", "workingDirectory"];
 
 /** Plugin configuration schema. `docsDir` is the only field the adapter owns. */
-const Config = z.object({
+export const Config = z.object({
 	/** Path to the text corpus directory to index and search. */
 	docsDir: z.string().min(1).default("../dsh-docs").description("Path to the text corpus directory to index and search. Defaults to ../dsh-docs."),
 });
 
 /** Error raised by the adapter for delegation failures, carrying a stable error code. */
 class SearchCorpusError extends HarnessError {
-	constructor(message, code, options) {
+	constructor(message: string, code: string, options?: { cause?: unknown }) {
 		super(message, code, options);
-		this.code = code;
 	}
 }
 
 /** Plugin entry point: registers the tool and system-prompt section. */
-function apply(ctx, config) {
+export function apply(ctx: any, config: { docsDir: string }): void {
 	const docsDir = resolve(config.docsDir);
 
 	ctx.systemPrompt.section({
@@ -50,7 +49,7 @@ function apply(ctx, config) {
 	 * The adapter only owns tool registration, schema, system-prompt, agent I/O, error
 	 * mapping, and a cheap docsDir sanity check.
 	 */
-	async function searchCorpus(query, exec) {
+	async function searchCorpus(query: string, exec: any): Promise<any[]> {
 		if (!existsSync(docsDir)) {
 			throw new SearchCorpusError(
 				`Corpus directory does not exist: ${docsDir}`,
@@ -61,7 +60,7 @@ function apply(ctx, config) {
 		const workdir =
 			exec.agent === void 0 ? process.cwd() : await ctx.workingDirectory.ensure(exec.agent, exec.signal);
 
-		let result;
+		let result: any;
 		try {
 			result = await ctx.tools.execute({
 				callId: ToolCallId(`${exec.callId}:search-corpus`),
@@ -88,8 +87,8 @@ function apply(ctx, config) {
 		})) : [];
 	}
 
-	const searchCorpusTool = createSearchCorpusTool({ runSearch: (query, exec) => searchCorpus(query, exec) });
+	const searchCorpusTool = createSearchCorpusTool({ runSearch: (query: string, exec: any) => searchCorpus(query, exec) });
 	ctx.tools.register(searchCorpusTool);
 }
 
-export { Config, apply, inject, name, SearchCorpusError };
+export type { SearchCorpusError };

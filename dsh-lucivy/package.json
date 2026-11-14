@@ -1,0 +1,37 @@
+{
+  "name": "@quantification/dsh-lucivy",
+  "version": "0.1.0",
+  "description": "Lucivy-backed search engine provider for `@quantification/dsh-search`.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yourname/dsh-search-corpus.git",
+    "directory": "dsh-lucivy"
+  },
+  "private": false,
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["lib/**", "README.md"],
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0"
+  },
+  "dependencies": {
+    "@quantification/dsh-search": "^0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "exit 0"
+  },
+  "license": "MIT"
+}

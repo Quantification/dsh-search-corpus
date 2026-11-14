@@ -1,7 +1,7 @@
 {
   "name": "@quantification/dsh-search-corpus",
   "version": "0.1.0",
-  "description": "DSH plugin that provides Xapian full-text search and indexing tools for an arbitrary text corpus.",
+  "description": "DSH plugin bundle providing full-text search over a local text corpus.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yourname/dsh-search-corpus.git",
@@ -9,26 +9,12 @@
   },
   "private": false,
   "type": "module",
-  "main": "lib/index.js",
-  "types": "lib/types/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./lib/types/index.d.ts",
-      "default": "./lib/index.js"
-    },
-    "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
-    "./package.json": "./package.json"
-  },
-  "files": [
-    "lib/**",
-    "python/**",
-    "locale/*.json",
-    "cordis.patch.yml",
-    "icon.svg",
-    "README.md"
-  ],
   "license": "MIT",
+  "workspaces": [
+    "dsh-search",
+    "dsh-lucivy",
+    "dsh-search-tool"
+  ],
   "engines": {
     "node": ">=24.9.0",
     "dsh": ">=0.2.2-rc.1"
@@ -38,11 +24,19 @@
       "patch": "./cordis.patch.yml"
     }
   },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-subprocess-local": ">=0.2.2-rc.1",
-    "@deepseek-ai/schemastery": "~3.19.0"
+  "files": [
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@quantification/dsh-lucivy": "^0.1.0",
+    "@quantification/dsh-search-tool": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
   }
 }
