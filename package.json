@@ -26,9 +26,11 @@
   },
   "files": [
     "cordis.patch.yml",
+    "locale/*.json",
     "README.md"
   ],
   "exports": {
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "dependencies": {

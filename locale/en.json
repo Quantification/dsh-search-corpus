@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Search corpus",
+    "description": "Full-text search over a local text corpus, packaged as a DSH bundle."
+  }
+}
