@@ -7,8 +7,7 @@ yarn-debug.log*
 yarn-error.log*
 
 # Build / compiled output
-lib/*.js.map
-lib/*.tsbuildinfo
+lib/
 coverage/
 dist/
 

@@ -1,29 +1,17 @@
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { HarnessError, ToolCallId } from "@deepseek-ai/dsh-llm";
+import { HarnessError } from "@deepseek-ai/dsh-llm";
 import { createSearchCorpusTool } from "./tools/search_corpus.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const pluginRoot = resolve(__dirname, "..");
-
-/** Tool name registered by the search-engine plugin that owns retrieval. */
-const ENGINE_SEARCH_TOOL = "search-corpus:search";
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name = "dsh-search-tool";
 /** DSH services this plugin requires before it can mount. */
-export const inject = ["tools", "systemPrompt", "workingDirectory"];
+export const inject = ["tools", "systemPrompt"];
 
-/** Plugin configuration schema. `docsDir` is the only field the adapter owns. */
-export const Config = z.object({
-	/** Path to the text corpus directory to index and search. */
-	docsDir: z.string().min(1).default("../dsh-docs").description("Path to the text corpus directory to index and search. Defaults to ../dsh-docs."),
-});
+/** Cordis service name under which the search engine registers its SearchService. */
+const SEARCH_SERVICE = "dsh-lucivy";
 
-/** Error raised by the adapter for delegation failures, carrying a stable error code. */
+/** Error raised by the adapter when the search engine is unavailable or fails. */
 class SearchCorpusError extends HarnessError {
 	constructor(message: string, code: string, options?: { cause?: unknown }) {
 		super(message, code, options);
@@ -31,9 +19,7 @@ class SearchCorpusError extends HarnessError {
 }
 
 /** Plugin entry point: registers the tool and system-prompt section. */
-export function apply(ctx: any, config: { docsDir: string }): void {
-	const docsDir = resolve(config.docsDir);
-
+export function apply(ctx: any): void {
 	ctx.systemPrompt.section({
 		name: "tool:search-corpus",
 		order: ctx.systemPrompt.getSectionOrder?.("TOOL_XAPIAN_SEARCH") ?? 500,
@@ -42,33 +28,28 @@ export function apply(ctx: any, config: { docsDir: string }): void {
 	});
 
 	/**
-	 * Delegate search to the engine plugin's registered search tool.
+	 * Discover the search engine service and delegate search to it.
 	 *
 	 * The engine plugin owns retrieval: index, ranking, snippet, heading, and raw-line
 	 * coordinates (`start_line`/`end_line` match the harness `read` tool coordinate space).
-	 * The adapter only owns tool registration, schema, system-prompt, agent I/O, error
-	 * mapping, and a cheap docsDir sanity check.
+	 * The adapter only owns tool registration, schema, system-prompt, agent I/O, and error
+	 * mapping. It discovers the engine through the Cordis context (no hard-coded tool name).
 	 */
 	async function searchCorpus(query: string, exec: any): Promise<any[]> {
-		if (!existsSync(docsDir)) {
+		const engine = ctx.get(SEARCH_SERVICE);
+		if (!engine || typeof engine.search !== 'function') {
 			throw new SearchCorpusError(
-				`Corpus directory does not exist: ${docsDir}`,
-				"SEARCH_CORPUS_DIR_MISSING",
+				`No search engine service registered as '${SEARCH_SERVICE}'`,
+				"SEARCH_CORPUS_ENGINE_UNAVAILABLE",
 			);
 		}
 
-		const workdir =
-			exec.agent === void 0 ? process.cwd() : await ctx.workingDirectory.ensure(exec.agent, exec.signal);
-
 		let result: any;
 		try {
-			result = await ctx.tools.execute({
-				callId: ToolCallId(`${exec.callId}:search-corpus`),
-				name: ENGINE_SEARCH_TOOL,
-				arguments: { query, limit: 20, workdir },
-				signal: exec.signal,
-				parent: exec.token,
-			});
+			result = await engine.search(
+				{ query },
+				{ limit: 20, signal: exec.signal },
+			);
 		} catch (error) {
 			if (error instanceof HarnessError) throw error;
 			throw new SearchCorpusError(

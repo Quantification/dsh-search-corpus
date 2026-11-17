@@ -1,5 +1,5 @@
 - insert:
     - id: dsh-search-tool
       name: "@quantification/dsh-search-tool"
-    - id: search-lucivy
+    - id: dsh-lucivy
       name: "@quantification/dsh-lucivy"

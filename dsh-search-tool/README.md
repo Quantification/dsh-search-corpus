@@ -7,17 +7,14 @@ Agent-facing tool plugin for local-corpus search. Part of the `@quantification/d
 - `search_corpus` — locates relevant sections in the configured text corpus (returns compact pointers).
 - A system-prompt hint so agents know when to use the tool.
 
-This plugin delegates retrieval to the search-engine plugin that owns the `search-corpus:search` tool (registration and ranking are out of scope here).
+This plugin discovers the search engine through the Cordis context and delegates
+retrieval to its `SearchService.search` implementation. Registration and ranking
+are owned by the engine plugin; this adapter owns tool registration, schema,
+system prompt, agent I/O, and error mapping.
 
 ## Configure
 
-Set plugin configuration for the inserted `dsh-search-tool` entry:
-
-```yaml
-docsDir: /absolute/path/to/your/text-corpus
-```
-
-- `docsDir` (required): absolute path to the text corpus root. Defaults to `../dsh-docs`.
+No plugin configuration is required.
 
 ## License
 
