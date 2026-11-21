@@ -1,8 +1,12 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
+    "rootDir": "src",
     "outDir": "lib",
-    "rootDir": "src"
+    "composite": true
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src"],
+  "references": [
+    { "path": "../dsh-search" }
+  ]
 }

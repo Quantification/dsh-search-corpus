@@ -10,6 +10,7 @@ yarn-error.log*
 lib/
 coverage/
 dist/
+*.tsbuildinfo
 
 # Local runtime artifacts
 *.db/

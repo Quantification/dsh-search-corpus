@@ -24,6 +24,10 @@
       "patch": "./cordis.patch.yml"
     }
   },
+  "scripts": {
+    "build": "tsc -b tsconfig.json",
+    "build:clean": "tsc -b tsconfig.json --clean"
+  },
   "files": [
     "cordis.patch.yml",
     "locale/*.json",

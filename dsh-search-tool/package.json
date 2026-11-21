@@ -30,7 +30,7 @@
     "@deepseek-ai/schemastery": "~3.19.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -b tsconfig.json",
     "test": "exit 0"
   },
   "license": "MIT"

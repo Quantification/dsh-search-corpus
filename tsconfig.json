@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "references": [
+    { "path": "./dsh-search" },
+    { "path": "./dsh-lucivy" },
+    { "path": "./dsh-search-tool" }
+  ]
+}
