@@ -15,6 +15,7 @@ dist/
 # Local runtime artifacts
 *.db/
 .xapian/
+.tmp/
 
 # OS
 .DS_Store
