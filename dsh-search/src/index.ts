@@ -75,22 +75,20 @@ export type SearchResult = SearchHit[];
  * by the agent-facing plugin.
  *
  * The engine owns everything below this interface: index, ranking, snippets,
- * headings, and raw-line coordinates. The consumer owns tool registration,
- * schema, system prompt, error mapping, and `path` validation under the corpus
- * root.
+ * headings, raw-line coordinates and `path` validation under the corpus
+ * root. The consumer owns tool registration,
+ * schema, system prompt, error mapping.
  */
-/**
- * Cordis service id under which every search engine registers. Consumers
- * discover and inject the engine through this stable id.
- */
-export const SEARCH_SERVICE_ID = 'corpus-search-engine'
 
 export abstract class SearchEngine extends Service {
-  /** Cordis service provide key — every engine registers as `corpus-search-engine`. */
-  static readonly provide = SEARCH_SERVICE_ID
+/**
+ * Cordis service id and provide key under which every search engine registers.
+ * Consumers discover and inject the engine through this stable id.
+ */
+  static readonly SERVICE_KEY = 'corpus-search-engine'
 
   constructor(ctx: Context) {
-    super(ctx, SearchEngine.provide)
+    super(ctx, SearchEngine.SERVICE_KEY)
   }
 
   /** Service version. */
