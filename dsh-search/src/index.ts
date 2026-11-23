@@ -1,3 +1,5 @@
+import { Service, type Context } from '@deepseek-ai/cordis'
+
 /**
  * `@quantification/dsh-search` — the search contract.
  *
@@ -5,9 +7,9 @@
  * and its consumers (which call it). Providers import this package; it imports
  * nothing from any provider or engine.
  *
- * ## Normative contract (§3–§8 of docs/search-docs-contract.md v1)
+ * ## Normative contract
  *
- * The engine plugin's implementation of {@link SearchService.search} MUST satisfy:
+ * The engine plugin's implementation of {@link SearchEngine.search} MUST satisfy:
  *  - Hits MUST be returned in descending relevance order; array order is the
  *    relevance signal — no score is exposed.
  *  - Hits MUST be deduped by `(path, heading)`; for each pair only the highest
@@ -77,9 +79,22 @@ export type SearchResult = SearchHit[];
  * schema, system prompt, error mapping, and `path` validation under the corpus
  * root.
  */
-export abstract class SearchService {
-  abstract readonly name: string;
-  abstract readonly version: string;
+/**
+ * Cordis service id under which every search engine registers. Consumers
+ * discover and inject the engine through this stable id.
+ */
+export const SEARCH_SERVICE_ID = 'corpus-search-engine'
+
+export abstract class SearchEngine extends Service {
+  /** Cordis service provide key — every engine registers as `corpus-search-engine`. */
+  static readonly provide = SEARCH_SERVICE_ID
+
+  constructor(ctx: Context) {
+    super(ctx, SearchEngine.provide)
+  }
+
+  /** Service version. */
+  abstract readonly version: string
 
   /**
    * Execute a search against the configured corpus.

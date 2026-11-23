@@ -4,15 +4,16 @@ export const name = 'dsh-lucivy'
 export const inject = []
 
 /**
- * Register the `dsh-lucivy` Cordis search service.
+ * Register the `corpus-search-engine` Cordis search service.
  *
- * Creates a `LucivySearchService` instance and registers it as Cordis service
- * `dsh-lucivy`. The engine plugin knows no tool names; consumers discover the
- * service through the Cordis context and call its `search` method directly.
+ * Constructing `LucivySearchService` registers it as Cordis service
+ * `corpus-search-engine` through the inherited `Service` constructor
+ * (auto-removed with the owning fiber). The engine plugin knows no tool names;
+ * consumers discover the service through the Cordis context and call its
+ * `search` method directly.
  *
  * @param ctx - the Cordis context to register the service in.
  */
 export function apply(ctx: any): void {
-  const service = new LucivySearchService(ctx)
-  ctx.reflect.provide('dsh-lucivy', service)
+  new LucivySearchService(ctx)
 }

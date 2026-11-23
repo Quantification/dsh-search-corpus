@@ -1,22 +1,19 @@
-import { Service } from '@deepseek-ai/cordis'
-import { SearchRequest, SearchHit, SearchResult, SearchService as AbstractSearchService } from '@quantification/dsh-search'
-import { existsSync, readFileSync } from 'node:fs'
+import { Service, type Context } from '@deepseek-ai/cordis'
+import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantification/dsh-search'
+import { readFileSync } from 'node:fs'
 
 /**
  * Stub search-service provider for `dsh-lucivy`.
  *
- * Registered as Cordis service `'dsh-lucivy'` (auto-removed with the owning fiber).
- * The `search` implementation returns deterministic fixed hits derived from
- * `dsh-lucivy/tmp/stub/corpus-stub.md`; no ranking or indexing is performed.
+ * Registered as Cordis service `'corpus-search-engine'` (auto-removed with the owning fiber).
+ * Constructing this instance registers it through the inherited `Service` constructor, so
+ * no manual `ctx.reflect.provide()` is needed. The `search` implementation returns
+ * deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`; no ranking
+ * or indexing is performed.
  */
-export class LucivySearchService extends AbstractSearchService {
-  /** Service name, registered as Cordis service 'dsh-lucivy'. */
-  public readonly name = 'dsh-lucivy'
+export class LucivySearchService extends SearchEngine {
   /** Service version. */
   public readonly version = '0.1.0-stub'
-
-  /** Cordis provide key — used by Service constructor when name arg is omitted. */
-  static readonly provide = 'dsh-lucivy'
 
   /** The stub markdown file path, resolved relative to this module's URL. */
   private readonly stubPath: string
@@ -26,8 +23,8 @@ export class LucivySearchService extends AbstractSearchService {
   /** Pre-computed fixed hits, keyed by (path, heading) for dedupe. */
   private readonly hits: SearchHit[]
 
-  constructor(ctx: unknown = {} as unknown) {
-    super()
+  constructor(ctx: Context) {
+    super(ctx)
 
     // Resolve stub corpus file path (works from both src/ and built lib/).
     this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname

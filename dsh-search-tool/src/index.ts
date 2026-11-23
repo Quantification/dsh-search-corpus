@@ -1,15 +1,27 @@
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { HarnessError } from "@deepseek-ai/dsh-llm";
+import { type Context } from "@deepseek-ai/cordis";
+import { SearchEngine } from "@quantification/dsh-search";
 import { createSearchCorpusTool } from "./tools/search_corpus.js";
+
+/**
+ * TypeScript declare wrapping: expose the registered search engine so consumers can
+ * discover it as `ctx["corpus-search-engine"]` (typed as `SearchEngine`).
+ */
+declare module "@deepseek-ai/cordis" {
+	interface Context {
+		"corpus-search-engine": SearchEngine;
+	}
+}
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name = "dsh-search-tool";
 /** DSH services this plugin requires before it can mount. */
-export const inject = ["tools", "systemPrompt"];
+export const inject = ["tools", "systemPrompt", "corpus-search-engine"];
 
-/** Cordis service name under which the search engine registers its SearchService. */
-const SEARCH_SERVICE = "dsh-lucivy";
+/** Cordis service id under which the search engine registers its SearchService. */
+const SEARCH_SERVICE = "corpus-search-engine";
 
 /** Error raised by the adapter when the search engine is unavailable or fails. */
 class SearchCorpusError extends HarnessError {
@@ -33,10 +45,11 @@ export function apply(ctx: any): void {
 	 * The engine plugin owns retrieval: index, ranking, snippet, heading, and raw-line
 	 * coordinates (`start_line`/`end_line` match the harness `read` tool coordinate space).
 	 * The adapter only owns tool registration, schema, system-prompt, agent I/O, and error
-	 * mapping. It discovers the engine through the Cordis context (no hard-coded tool name).
+	 * mapping. It discovers the engine through Cordis injection (`inject` above) rather than
+	 * lazy `ctx.get` discovery.
 	 */
 	async function searchCorpus(query: string, exec: any): Promise<any[]> {
-		const engine = ctx.get(SEARCH_SERVICE);
+		const engine = ctx[SEARCH_SERVICE];
 		if (!engine || typeof engine.search !== 'function') {
 			throw new SearchCorpusError(
 				`No search engine service registered as '${SEARCH_SERVICE}'`,
