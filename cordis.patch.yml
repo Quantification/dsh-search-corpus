@@ -7,5 +7,9 @@
       config:
         - id: dsh-search-tool
           name: "@quantification/dsh-search-tool"
-        - id: dsh-lucivy
-          name: "@quantification/dsh-lucivy"
+        - id: search-engines
+          name: cordis:group
+          group: true
+          config:
+            - id: dsh-lucivy
+              name: "@quantification/dsh-lucivy"
