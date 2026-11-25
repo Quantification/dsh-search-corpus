@@ -4,6 +4,6 @@
   "references": [
     { "path": "./dsh-search" },
     { "path": "./dsh-lucivy" },
-    { "path": "./dsh-search-tool" }
+    { "path": "./dsh-search-manager" }
   ]
 }

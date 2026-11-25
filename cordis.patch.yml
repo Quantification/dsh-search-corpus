@@ -5,8 +5,8 @@
       isolate:
         corpus-search-engine: true
       config:
-        - id: dsh-search-tool
-          name: "@quantification/dsh-search-tool"
+        - id: dsh-search-manager
+          name: "@quantification/dsh-search-manager"
         - id: search-engines
           name: cordis:group
           group: true

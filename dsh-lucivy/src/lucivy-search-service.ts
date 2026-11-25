@@ -15,6 +15,15 @@ export class LucivySearchService extends SearchEngine {
   /** Service version. */
   public readonly version = '0.1.0-stub'
 
+  /** Stable logical identifier of this SearchEngine provider. */
+  public readonly providerId = 'lucivy'
+
+  /** Human-readable provider name displayed in the WebUI. */
+  public readonly name = 'Lucivy'
+
+  /** Optional human-readable description of the provider. */
+  public readonly description = 'Stub Lucivy-backed search engine for @quantification/dsh-search'
+
   /** The stub markdown file path, resolved relative to this module's URL. */
   private readonly stubPath: string
   /** Raw lines of the stub file (index 0 = line 1). */

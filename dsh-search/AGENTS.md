@@ -5,7 +5,7 @@ This directory is one package inside an **npm-workspace monorepo**. It is not a 
 ## Repository layout
 
 - The **npm workspaces root, git root, and Cordis bundle root** is one directory up: the directory containing `.git/`. There is no `node_modules/` and no `package-lock.json` in this directory; both live at the root.
-- Sibling packages are the first consumers of anything this package exports (e.g. `../dsh-search-tool`, the agent-facing tool plugin).
+- Sibling packages are the first consumers of anything this package exports (e.g. `../dsh-search-manager`, the agent-facing tool plugin).
 - Shared compiler options live in `../tsconfig.base.json`; this package's `tsconfig.json` extends it.
 
 ## Rules
