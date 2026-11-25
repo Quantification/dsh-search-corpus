@@ -81,6 +81,26 @@ export type SearchResult = SearchHit[];
  */
 
 export abstract class SearchEngine extends Service {
+  /**
+   * Stable logical identifier of this SearchEngine provider.
+   * Must be unique within the SearchEngine provider registry.
+   * Not an npm package name or Cordis plugin name.
+   */
+  abstract readonly providerId: string
+
+  /**
+   * Human-readable provider name displayed in the WebUI
+   * and other provider-selection interfaces.
+   */
+  abstract readonly name: string
+
+  /**
+   * Optional human-readable description of the provider,
+   * displayed alongside its name in the WebUI.
+   */
+  abstract readonly description?: string
+
+
 /**
  * Cordis service id and provide key under which every search engine registers.
  * Consumers discover and inject the engine through this stable id.
@@ -108,4 +128,40 @@ export abstract class SearchEngine extends Service {
     input: SearchRequest,
     opts?: { limit?: number; signal?: AbortSignal },
   ): Promise<SearchResult>;
+}
+
+
+/**
+ * Describes a SearchEngine provider registered in the provider registry.
+ */
+export interface SearchEngineProviderDescriptor {
+  /**
+   * Stable identifier unique within the SearchEngine provider registry.
+   *
+   * Used to identify the provider in user preferences and provider selection.
+   * This is not an npm package name or a Cordis plugin name.
+   */
+  providerId: string
+
+  /** Human-readable provider name displayed in the WebUI. */
+  name: string
+
+  /** Optional description displayed alongside the provider name. */
+  description?: string
+}
+
+/**
+ * Registry of available SearchEngine providers.
+ *
+ * Allows consumers, such as the WebUI provider picker, to discover
+ * registered SearchEngine implementations without depending on
+ * their concrete implementations.
+ */
+export interface SearchEngineProviderRegistry {
+  /**
+   * Returns descriptors of all registered SearchEngine providers.
+   *
+   * @returns Registered SearchEngine provider descriptors.
+   */
+  getProviders(): SearchEngineProviderDescriptor[]
 }
