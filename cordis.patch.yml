@@ -1,5 +1,11 @@
 - insert:
-    - id: dsh-search-tool
-      name: "@quantification/dsh-search-tool"
-    - id: dsh-lucivy
-      name: "@quantification/dsh-lucivy"
+    - id: dsh-search
+      name: cordis:group
+      group: true
+      isolate:
+        corpus-search-engine: true
+      config:
+        - id: dsh-search-tool
+          name: "@quantification/dsh-search-tool"
+        - id: dsh-lucivy
+          name: "@quantification/dsh-lucivy"
