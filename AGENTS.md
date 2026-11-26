@@ -10,12 +10,18 @@ The root package is codeless (no `main`/`types`/`peerDependencies`); its only ru
 
 ## Architecture (3 packages)
 
-| Directory | Package | Role |
-|---|---|---|
-| (root) | `@quantification/dsh-search-corpus` | Cordis bundle root; owns `cordis.patch.yml` and `locale/` display metadata |
-| `dsh-search/` | `@quantification/dsh-search` | Contract: `SearchRequest`, `SearchHit`, `SearchResult`, abstract `SearchEngine` (extends Cordis `Service`, provide id `corpus-search-engine`) |
-| `dsh-search-manager/` | `@quantification/dsh-search-manager` | Consumer: Cordis plugin `dsh-search-manager` registering `search_corpus`; injects `corpus-search-engine` and delegates to its `search` |
-| `dsh-lucivy/` | `@quantification/dsh-lucivy` | Provider: `LucivySearchService extends SearchEngine`, registers as Cordis service `corpus-search-engine` |
+| Directory             | Package                              | Role                                                     |
+| --------------------- | ------------------------------------ | -------------------------------------------------------- |
+| (root)                | `@quantification/dsh-search-corpus`  | Cordis bundle root; owns `cordis.patch.yml` and          |
+|                       |                                      | `locale/` display metadata                               |
+| `dsh-search/`         | `@quantification/dsh-search`         | Contract: `SearchRequest` , `SearchHit` , `SearchResult` |
+|                       |                                      | , abstract `SearchEngine` (extends Cordis `Service` ,    |
+|                       |                                      | provide id `corpus-search-engine` )                      |
+| `dsh-search-manager/` | `@quantification/dsh-search-manager` | Consumer: Cordis plugin `dsh-search-manager` registering |
+|                       |                                      | `search_corpus` ; injects `corpus-search-engine` and     |
+|                       |                                      | delegates to its `search`                                |
+| `dsh-lucivy/`         | `@quantification/dsh-lucivy`         | Provider: `LucivySearchService extends SearchEngine` ,   |
+|                       |                                      | registers as Cordis service `corpus-search-engine`       |
 
 ## Contract split
 
@@ -35,6 +41,19 @@ npm test  --workspaces --if-present
 ```
 
 Each package compiles TypeScript from `src/` to `lib/`; `lib/` is a build artifact and is not committed. Do not run `npm install` from inside a package directory.
+
+DSH add (strictly from the root dir):
+
+```bash
+dsh plugin --profile web add .
+```
+
+DSH remove:
+
+```bash
+dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
+```
+
 
 ## Cordis / DSH conventions
 
