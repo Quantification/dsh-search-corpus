@@ -1,0 +1,4 @@
+- id: search-engines
+  insert:
+    - id: dsh-lucivy
+      name: "@quantification/dsh-lucivy"

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Lucivy",
+    "description": "Stub Lucivy-backed search engine for @quantification/dsh-search.",
+    "detail": "docs/DETAIL.md"
+  }
+}
