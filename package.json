@@ -26,7 +26,8 @@
   },
   "scripts": {
     "build": "tsc -b tsconfig.json",
-    "build:clean": "tsc -b tsconfig.json --clean"
+    "build:clean": "tsc -b tsconfig.json --clean",
+    "dump-config": "dsh --profile web --dump-config > ./dump-dsh-config.yml"
   },
   "files": [
     "cordis.patch.yml",

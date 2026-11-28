@@ -12,7 +12,11 @@ declare module '@deepseek-ai/cordis' {
 	}
 }
 
-/** Cordis context augmented with plugin-owned properties. */
+/** Cordis's base Context declares neither tools nor systemPrompt.
+ * SearchManagerContext is a local intersection that adds those types
+ * to apply's parameter only, keeping the shared Cordis Context unmodified.
+ * This gives TypeScript the injected-property shapes without global
+ * declaration merging that would affect every Cordis consumer. */
 type SearchManagerContext = Context & {
 	/** System-prompt section registry, injected by the plugin at mount time. */
 	systemPrompt: {
@@ -36,6 +40,16 @@ export const inject = ['tools', 'systemPrompt', 'corpus-search-engine'];
 /** Cordis service id under which the search engine registers its SearchService. */
 const SEARCH_SERVICE = 'corpus-search-engine';
 
+/** Discover and validate the Cordis-registered search engine service. */
+function get_engine(ctx: SearchManagerContext): SearchEngine {
+	const engine: SearchEngine | undefined = ctx['corpus-search-engine'];
+	if (!engine || typeof engine.search !== 'function') {
+		throw new Error(`No search engine service registered as '${SEARCH_SERVICE}'`);
+	}
+	return engine;
+}
+
+
 /** Plugin entry point: registers the system-prompt section and the search tool. */
 export function apply(ctx: SearchManagerContext): void {
 	ctx.systemPrompt.section({
@@ -45,10 +59,7 @@ export function apply(ctx: SearchManagerContext): void {
 			'Use search_corpus to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; use the standard read tool with those line offsets to fetch the exact content when a range is needed.',
 	});
 
-	const engine = ctx['corpus-search-engine'];
-	if (!engine || typeof engine.search !== 'function') {
-		throw new Error(`No search engine service registered as '${SEARCH_SERVICE}'`);
-	}
+	const engine = get_engine(ctx);
 
 	const searchCorpusTool = createSearchCorpusTool(engine, {
 		name: 'search_corpus',
