@@ -1,5 +1,5 @@
 import { type Context } from '@deepseek-ai/cordis'
-import { SearchEngine, SearchEngineRegistry } from '@quantification/dsh-search'
+import { SearchEngine, SearchEngineFactory, SearchEngineRegistry } from '@quantification/dsh-search'
 import { createSearchCorpusTool } from './toolDefinitionFactory.js'
 
 /**
@@ -54,7 +54,11 @@ function get_engine(ctx: SearchManagerContext): SearchEngine {
 		throw new Error('No SearchEngineFactory registered; no search engine implementation available');
 	}
 	// Select the first registered implementation (dsh-lucivy is the only one today).
-	const factory = factories[0];
+	return create_engine(ctx, factories[0]);
+}
+
+/** Instantiate an engine from a given SearchEngineFactory and validate it. */
+function create_engine(ctx: SearchManagerContext, factory: SearchEngineFactory): SearchEngine {
 	const engine = factory.create(ctx);
 	if (!engine || typeof engine.search !== 'function') {
 		throw new Error(`SearchEngineFactory "${factory.providerId}" did not return a valid SearchEngine`);
@@ -64,6 +68,7 @@ function get_engine(ctx: SearchManagerContext): SearchEngine {
 
 
 /** Plugin entry point: registers the system-prompt section and the search tool. */
+/** Plugin entry point: registers the system-prompt section and the search tool. */
 export function apply(ctx: SearchManagerContext): void {
 	ctx.systemPrompt.section({
 		name: 'tool:search-corpus',
@@ -71,11 +76,30 @@ export function apply(ctx: SearchManagerContext): void {
 		text: () => SEARCH_CORPUS_SYSTEM_PROMPT_TEXT,
 	});
 
-	const engine = get_engine(ctx);
+	const registry = ctx['search-engine-registry'];
+	let toolRegistered = false;
 
-	const searchCorpusTool = createSearchCorpusTool(engine, {
-		name: 'search_corpus',
-		description: SEARCH_CORPUS_TOOL_DESCRIPTION,
-	});
-	ctx.tools.register(searchCorpusTool);
+	/** Discover the first engine and register the search tool (runs at most once). */
+	const registerSearchTool = (factory?: SearchEngineFactory): void => {
+		if (toolRegistered) {
+			return;
+		}
+		const engine = factory ? create_engine(ctx, factory) : get_engine(ctx);
+		const searchCorpusTool = createSearchCorpusTool(engine, {
+			name: 'search_corpus',
+			description: SEARCH_CORPUS_TOOL_DESCRIPTION,
+		});
+		ctx.tools.register(searchCorpusTool);
+		toolRegistered = true;
+	};
+
+	// Defer engine discovery to factory registration so providers that mount
+	// after this plugin are still picked up via the callback.
+	registry.setOnSearchEngineRegistrationHandler((factory) => registerSearchTool(factory));
+
+	// Handle a factory that registered before this handler was attached.
+	if (registry.getFactories().length > 0) {
+		registerSearchTool(registry.getFactories()[0]);
+	}
 }
+
