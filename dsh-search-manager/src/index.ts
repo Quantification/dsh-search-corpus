@@ -1,14 +1,15 @@
 import { type Context } from '@deepseek-ai/cordis'
-import { SearchEngine } from '@quantification/dsh-search'
+import { SearchEngine, SearchEngineRegistry } from '@quantification/dsh-search'
 import { createSearchCorpusTool } from './toolDefinitionFactory.js'
 
 /**
- * TypeScript declare wrapping: expose the registered search engine so consumers can
- * discover it as `ctx["corpus-search-engine"]` (typed as `SearchEngine`).
+ * TypeScript declare wrapping: expose the registered search engine registry so
+ * consumers can discover it as `ctx["search-engine-registry"]` (typed as
+ * `SearchEngineRegistry`).
  */
 declare module '@deepseek-ai/cordis' {
 	interface Context {
-		'corpus-search-engine': SearchEngine;
+		'search-engine-registry': SearchEngineRegistry;
 	}
 }
 
@@ -35,16 +36,28 @@ type SearchManagerContext = Context & {
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name: string = 'dsh-search-manager';
 /** DSH services this plugin requires before it can mount. */
-export const inject = ['tools', 'systemPrompt', 'corpus-search-engine'];
+export const inject = ['tools', 'systemPrompt', 'search-engine-registry'];
 
-/** Cordis service id under which the search engine registers its SearchService. */
-const SEARCH_SERVICE = 'corpus-search-engine';
+/** Stable text for the `tool:search-corpus` system-prompt section. */
+const SEARCH_CORPUS_SYSTEM_PROMPT_TEXT: string =
+	'Use search_corpus to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; use the standard read tool with those line offsets to fetch the exact content when a range is needed.';
 
-/** Discover and validate the Cordis-registered search engine service. */
+/** Stable description for the `search_corpus` tool. */
+const SEARCH_CORPUS_TOOL_DESCRIPTION: string =
+	'Search the documentation corpus to locate relevant sections, concepts, API endpoints, error codes, or configuration details. This tool returns compact pointers, NOT full text.\n\nWHEN TO USE:\n- You are starting a new query and need to discover which file or section contains the answer.\n- You need to find exact error codes, parameter names, or conceptual explanations.\n\nWHEN NOT TO USE:\n- Do NOT use this to read the contents of a file you have already found. Use the standard read tool instead.\n\nHOW TO CALL:\n- Provide a precise `query`. Use exact strings for error codes/parameters, or natural language for concepts.\n\nWORKFLOW & OUTPUT:\n- The tool returns an array of up to 20 hits containing `path`, `heading`, `start_line`, `end_line`, and a short `snippet`.\n- Progressive data retrieval uses the standard read tool with line offsets: `start_line` and `end_line` are 1-based, inclusive, and refer to lines of the raw file in exactly the coordinate space the harness `read` tool reports — and therefore also `grep`, `bash`, and any editor.\n- Prefer the snippet; it is often enough to answer. If a range is needed, always pass the range (`start_line`/`end_line`). If a pagination footer reports a cap, continue with a second bounded read rather than reading to the end of the file.\n- If the result is an empty array `[]`, do not guess or read random files. Rephrase your query and search again.';
+
+/** Discover the first available SearchEngine factory and instantiate an engine. */
 function get_engine(ctx: SearchManagerContext): SearchEngine {
-	const engine: SearchEngine | undefined = ctx['corpus-search-engine'];
+	const registry = ctx['search-engine-registry'];
+	const factories = registry.getFactories();
+	if (factories.length === 0) {
+		throw new Error('No SearchEngineFactory registered; no search engine implementation available');
+	}
+	// Select the first registered implementation (dsh-lucivy is the only one today).
+	const factory = factories[0];
+	const engine = factory.create(ctx);
 	if (!engine || typeof engine.search !== 'function') {
-		throw new Error(`No search engine service registered as '${SEARCH_SERVICE}'`);
+		throw new Error(`SearchEngineFactory "${factory.providerId}" did not return a valid SearchEngine`);
 	}
 	return engine;
 }
@@ -55,15 +68,14 @@ export function apply(ctx: SearchManagerContext): void {
 	ctx.systemPrompt.section({
 		name: 'tool:search-corpus',
 		order: 500,
-		text: () =>
-			'Use search_corpus to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; use the standard read tool with those line offsets to fetch the exact content when a range is needed.',
+		text: () => SEARCH_CORPUS_SYSTEM_PROMPT_TEXT,
 	});
 
 	const engine = get_engine(ctx);
 
 	const searchCorpusTool = createSearchCorpusTool(engine, {
 		name: 'search_corpus',
-		description: 'Search the documentation corpus to locate relevant sections, concepts, API endpoints, error codes, or configuration details. This tool returns compact pointers, NOT full text.\n\nWHEN TO USE:\n- You are starting a new query and need to discover which file or section contains the answer.\n- You need to find exact error codes, parameter names, or conceptual explanations.\n\nWHEN NOT TO USE:\n- Do NOT use this to read the contents of a file you have already found. Use the standard read tool instead.\n\nHOW TO CALL:\n- Provide a precise `query`. Use exact strings for error codes/parameters, or natural language for concepts.\n\nWORKFLOW & OUTPUT:\n- The tool returns an array of up to 20 hits containing `path`, `heading`, `start_line`, `end_line`, and a short `snippet`.\n- Progressive data retrieval uses the standard read tool with line offsets: `start_line` and `end_line` are 1-based, inclusive, and refer to lines of the raw file in exactly the coordinate space the harness `read` tool reports — and therefore also `grep`, `bash`, and any editor.\n- Prefer the snippet; it is often enough to answer. If a range is needed, always pass the range (`start_line`/`end_line`). If a pagination footer reports a cap, continue with a second bounded read rather than reading to the end of the file.\n- If the result is an empty array `[]`, do not guess or read random files. Rephrase your query and search again.',
+		description: SEARCH_CORPUS_TOOL_DESCRIPTION,
 	});
 	ctx.tools.register(searchCorpusTool);
 }

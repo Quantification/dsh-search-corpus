@@ -14,3 +14,9 @@ Run from the bundle root dir.
 npm install # Installs the project's declared dependencies (and runs applicable lifecycle scripts: preinstall-> install->postinstall->prepare, names of scripts to run are predefined by npm).
 npm run build # Runs the project's build script, if defined in package.json
 ```
+
+```bash
+dsh plugin --profile web add .
+
+dsh plugin --profile web remove @quantification/dsh-search-corpus
+```

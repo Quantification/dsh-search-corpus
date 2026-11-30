@@ -5,6 +5,8 @@
       isolate:
         corpus-search-engine: true
       config:
+        - id: dsh-search-registry
+          name: "@quantification/dsh-search"
         - id: dsh-search-manager
           name: "@quantification/dsh-search-manager"
         - id: search-engines

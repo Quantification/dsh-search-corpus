@@ -1,15 +1,15 @@
-import { Service, type Context } from '@deepseek-ai/cordis'
+import { type Context } from '@deepseek-ai/cordis'
 import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantification/dsh-search'
 import { readFileSync } from 'node:fs'
 
 /**
  * Stub search-service provider for `dsh-lucivy`.
  *
- * Registered as Cordis service `'corpus-search-engine'` (auto-removed with the owning fiber).
- * Constructing this instance registers it through the inherited `Service` constructor, so
- * no manual `ctx.reflect.provide()` is needed. The `search` implementation returns
- * deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`; no ranking
- * or indexing is performed.
+ * A plain SearchEngine implementation; no Cordis service registration is performed
+ * here. The engine is created by `dsh-lucivy`'s factory, which registers itself
+ * with the `SearchEngineRegistry` during `apply(ctx)`. The `search` implementation
+ * returns deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`;
+ * no ranking or indexing is performed.
  */
 export class LucivySearchService extends SearchEngine {
   /** Service version. */
@@ -33,9 +33,8 @@ export class LucivySearchService extends SearchEngine {
   private readonly hits: SearchHit[]
 
   constructor(ctx: Context) {
-    super(ctx)
-
-    // Resolve stub corpus file path (works from both src/ and built lib/).
+    super();
+    // No Cordis Service base class; ctx is retained for potential future use.
     this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
 
     // Read the stub file raw lines synchronously.

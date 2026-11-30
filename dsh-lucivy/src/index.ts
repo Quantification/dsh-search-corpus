@@ -1,19 +1,32 @@
 import { LucivySearchService } from './lucivy-search-service.js'
+import { SearchEngineFactory, SearchEngine, SearchEngineRegistry } from '@quantification/dsh-search'
+import { type Context } from '@deepseek-ai/cordis'
 
 export const name = 'dsh-lucivy'
-export const inject = []
+export const inject = ['search-engine-registry']
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    'search-engine-registry': SearchEngineRegistry
+  }
+}
 
 /**
- * Register the `corpus-search-engine` Cordis search service.
+ * Register the `lucivy` search engine factory with the SearchEngineRegistry.
  *
- * Constructing `LucivySearchService` registers it as Cordis service
- * `corpus-search-engine` through the inherited `Service` constructor
- * (auto-removed with the owning fiber). The engine plugin knows no tool names;
- * consumers discover the service through the Cordis context and call its
- * `search` method directly.
+ * dsh-search creates the `search-engine-registry` service at mount; this plugin
+ * injects it and registers its factory so consumers can discover and instantiate
+ * the Lucivy search engine.
  *
- * @param ctx - the Cordis context to register the service in.
+ * @param ctx - the Cordis context to register the factory in.
  */
-export function apply(ctx: any): void {
-  new LucivySearchService(ctx)
+export function apply(ctx: Context): void {
+  const registry = ctx['search-engine-registry']
+  const factory: SearchEngineFactory = {
+    providerId: 'lucivy',
+    name: 'Lucivy',
+    description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
+    create: (ctx: Context): SearchEngine => new LucivySearchService(ctx),
+  }
+  registry.register(factory)
 }

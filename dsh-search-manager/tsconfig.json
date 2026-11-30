@@ -5,5 +5,8 @@
     "outDir": "lib",
     "composite": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "references": [
+    { "path": "../dsh-search" }
+  ]
 }

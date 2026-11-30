@@ -14,20 +14,22 @@ The root package is codeless (no `main`/`types`/`peerDependencies`); its only ru
 | --------------------- | ------------------------------------ | -------------------------------------------------------- |
 | (root)                | `@quantification/dsh-search-corpus`  | Cordis bundle root; owns `cordis.patch.yml` and          |
 |                       |                                      | `locale/` display metadata                               |
-| `dsh-search/`         | `@quantification/dsh-search`         | Contract: `SearchRequest` , `SearchHit` , `SearchResult` |
-|                       |                                      | , abstract `SearchEngine` (extends Cordis `Service` ,    |
-|                       |                                      | provide id `corpus-search-engine` )                      |
+| `dsh-search/`         | `@quantification/dsh-search`         | Contract + registry host: `SearchRequest` , `SearchHit` , |
+|                       |                                      | `SearchResult` , abstract `SearchEngine` , `SearchEngineFactory`, |
+|                       |                                      | and Cordis service `SearchEngineRegistry` (`dsh-search-registry`). |
 | `dsh-search-manager/` | `@quantification/dsh-search-manager` | Consumer: Cordis plugin `dsh-search-manager` registering |
-|                       |                                      | `search_corpus` ; injects `corpus-search-engine` and     |
-|                       |                                      | delegates to its `search`                                |
-| `dsh-lucivy/`         | `@quantification/dsh-lucivy`         | Provider: `LucivySearchService extends SearchEngine` ,   |
-|                       |                                      | registers as Cordis service `corpus-search-engine`       |
+|                       |                                      | `search_corpus` ; injects `search-engine-registry` , takes |
+|                       |                                      | the first registered `SearchEngineFactory` , instantiates  |
+|                       |                                      | an engine and delegates `search` to it.                  |
+| `dsh-lucivy/`         | `@quantification/dsh-lucivy`         | Provider: Cordis plugin `dsh-lucivy` ; `LucivySearchService` |
+|                       |                                      | extends `SearchEngine` ; injects `search-engine-registry` |
+|                       |                                      | and registers its `SearchEngineFactory` in `apply()` .   |
 
 ## Contract split
 
 `@quantification/dsh-search` defines the boundary and depends on neither provider nor consumer:
-- **Providers** (`dsh-lucivy`) implement `SearchEngine.search` and register as Cordis service `corpus-search-engine`.
-- **Consumers** (`dsh-search-manager`) inject `corpus-search-engine` and turn a model's `search_corpus` call into a contract request.
+- **Providers** (`dsh-lucivy`) implement `SearchEngine.search`, inject `search-engine-registry`, and register a `SearchEngineFactory` in `apply()`.
+- **Consumers** (`dsh-search-manager`) inject `search-engine-registry`, take the first registered `SearchEngineFactory`, instantiate an engine, and turn a model's `search_corpus` call into a contract request delegated to `engine.search`.
 
 The dependency arrow always points into `dsh-search`: `dsh-lucivy → dsh-search` and `dsh-search-manager → dsh-search`. `dsh-search` must never import a provider or contain ranking/indexing logic.
 
@@ -58,9 +60,9 @@ dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
 ## Cordis / DSH conventions
 
 - Root `package.json` declares `dsh.bundle.patch: "./cordis.patch.yml"` and the `workspaces` list.
-- `cordis.patch.yml` inserts plugin rows `dsh-search-manager` and `dsh-lucivy` (each row id matches its plugin's `export const name`).
-- `dsh-search` is the shared contract package; it is **not** a Cordis plugin row and is not mounted separately.
-- The engine service id is `corpus-search-engine`; `dsh-search-manager` declares it in `inject` and accesses it as `ctx["corpus-search-engine"]`.
+- `cordis.patch.yml` inserts plugin rows `dsh-search-registry` (`@quantification/dsh-search`), `dsh-search-manager` (`@quantification/dsh-search-manager`), and `dsh-lucivy` (`@quantification/dsh-lucivy`, inserted into the `search-engines` group via `dsh-lucivy/cordis.patch.yml`); each row id matches its plugin's `export const name`.
+- `dsh-search` mounts as Cordis plugin `dsh-search-registry` and provides the `SearchEngineRegistry` Cordis service under id `search-engine-registry`; providers and consumers discover engines through it instead of direct service registration.
+- `dsh-search-manager` declares `inject: ['tools', 'systemPrompt', 'search-engine-registry']`; `dsh-lucivy` declares `inject: ['search-engine-registry']`.
 - Peer dependencies are declared per package and supplied by the DSH host at runtime.
 
 ## Git conventions

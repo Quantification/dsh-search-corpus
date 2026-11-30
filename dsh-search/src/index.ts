@@ -1,5 +1,23 @@
 import { Service, type Context } from '@deepseek-ai/cordis'
 
+/** Cordis plugin identity. Matches the bundle row id `dsh-search-registry`. */
+export const name = 'dsh-search-registry';
+/** DSH services this plugin requires before it can mount. */
+export const inject = [];
+
+/**
+ * Bootstrap the SearchEngineRegistry Cordis service at mount.
+ *
+ * Instantiates `SearchEngineRegistry` and provides it under the service id
+ * `search-engine-registry`, so providers (`dsh-lucivy`) and consumers
+ * (`dsh-search-manager`) can inject it and discover/search engine factories.
+ *
+ * @param ctx - the Cordis context to register the service in.
+ */
+export function apply(ctx: Context): void {
+  new SearchEngineRegistry(ctx);
+}
+
 /**
  * `@quantification/dsh-search` — the search contract.
  *
@@ -42,6 +60,65 @@ import { Service, type Context } from '@deepseek-ai/cordis'
  */
 
 /**
+ * Factory that creates a {@link SearchEngine} instance bound to a Cordis context.
+ *
+ * Providers export a factory implementation so that consumers can discover and
+ * instantiate search engines without depending on their concrete classes.
+ */
+export interface SearchEngineFactory {
+  /** Stable logical identifier of this SearchEngine provider. */
+  readonly providerId: string
+
+  /** Human-readable provider name displayed in the WebUI. */
+  readonly name: string
+
+  /** Optional human-readable description of the provider. */
+  readonly description?: string
+
+  /**
+   * Create a SearchEngine instance bound to the given Cordis context.
+   *
+   * @param ctx - the Cordis context to bind the engine to.
+   * @returns a new SearchEngine instance.
+   */
+  create(ctx: Context): SearchEngine
+}
+
+/**
+ * Cordis service that collects SearchEngineFactory registrations from providers.
+ *
+ * Providers register their factory during `apply(ctx)`; consumers inject this
+ * service to discover available engines and instantiate them.
+ */
+export class SearchEngineRegistry extends Service {
+  private readonly factories = new Map<string, SearchEngineFactory>()
+  private onRegistrationHandler?: (factory: SearchEngineFactory) => void
+
+  constructor(ctx: Context) {
+    super(ctx, 'search-engine-registry')
+  }
+
+  /** Register a factory; returns a disposer that unregisters it. */
+  register(factory: SearchEngineFactory): () => void {
+    this.factories.set(factory.providerId, factory)
+    this.onRegistrationHandler?.(factory)
+    return () => this.factories.delete(factory.providerId)
+  }
+
+  /** Sets a callback invoked when a factory is registered via {@link register}. */
+  setOnSearchEngineRegistrationHandler(
+    handler: (factory: SearchEngineFactory) => void,
+  ): void {
+    this.onRegistrationHandler = handler
+  }
+
+  /** Returns all registered SearchEngine factories, in registration order. */
+  getFactories(): SearchEngineFactory[] {
+    return [...this.factories.values()]
+  }
+}
+
+/**
  * Input to a search. `query` MUST be non-empty after trimming; the consumer
  * rejects empty queries before calling the engine.
  */
@@ -80,7 +157,7 @@ export type SearchResult = SearchHit[];
  * schema, system prompt, error mapping.
  */
 
-export abstract class SearchEngine extends Service {
+export abstract class SearchEngine {
   /**
    * Stable logical identifier of this SearchEngine provider.
    * Must be unique within the SearchEngine provider registry.
@@ -100,17 +177,6 @@ export abstract class SearchEngine extends Service {
    */
   abstract readonly description?: string
 
-
-/**
- * Cordis service id and provide key under which every search engine registers.
- * Consumers discover and inject the engine through this stable id.
- */
-  static readonly SERVICE_KEY = 'corpus-search-engine'
-
-  constructor(ctx: Context) {
-    super(ctx, SearchEngine.SERVICE_KEY)
-  }
-
   /** Service version. */
   abstract readonly version: string
 
@@ -128,40 +194,4 @@ export abstract class SearchEngine extends Service {
     input: SearchRequest,
     opts?: { limit?: number; signal?: AbortSignal },
   ): Promise<SearchResult>;
-}
-
-
-/**
- * Describes a SearchEngine provider registered in the provider registry.
- */
-export interface SearchEngineProviderDescriptor {
-  /**
-   * Stable identifier unique within the SearchEngine provider registry.
-   *
-   * Used to identify the provider in user preferences and provider selection.
-   * This is not an npm package name or a Cordis plugin name.
-   */
-  providerId: string
-
-  /** Human-readable provider name displayed in the WebUI. */
-  name: string
-
-  /** Optional description displayed alongside the provider name. */
-  description?: string
-}
-
-/**
- * Registry of available SearchEngine providers.
- *
- * Allows consumers, such as the WebUI provider picker, to discover
- * registered SearchEngine implementations without depending on
- * their concrete implementations.
- */
-export interface SearchEngineProviderRegistry {
-  /**
-   * Returns descriptors of all registered SearchEngine providers.
-   *
-   * @returns Registered SearchEngine provider descriptors.
-   */
-  getProviders(): SearchEngineProviderDescriptor[]
 }
