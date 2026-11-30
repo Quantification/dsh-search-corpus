@@ -66,8 +66,6 @@ function create_engine(ctx: SearchManagerContext, factory: SearchEngineFactory):
 	return engine;
 }
 
-
-/** Plugin entry point: registers the system-prompt section and the search tool. */
 /** Plugin entry point: registers the system-prompt section and the search tool. */
 export function apply(ctx: SearchManagerContext): void {
 	ctx.systemPrompt.section({
@@ -91,15 +89,15 @@ export function apply(ctx: SearchManagerContext): void {
 		});
 		ctx.tools.register(searchCorpusTool);
 		toolRegistered = true;
-	};
+	}
 
 	// Defer engine discovery to factory registration so providers that mount
 	// after this plugin are still picked up via the callback.
-	registry.setOnSearchEngineRegistrationHandler((factory) => registerSearchTool(factory));
+	registry.setOnSearchEngineRegistrationHandler(registerSearchTool);
 
 	// Handle a factory that registered before this handler was attached.
 	if (registry.getFactories().length > 0) {
 		registerSearchTool(registry.getFactories()[0]);
+	} else {
 	}
 }
-
