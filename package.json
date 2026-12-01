@@ -13,7 +13,8 @@
   "workspaces": [
     "dsh-search",
     "dsh-lucivy",
-    "dsh-search-manager"
+    "dsh-search-manager",
+    "dsh-search-webui"
   ],
   "engines": {
     "node": ">=24.9.0",
@@ -40,7 +41,8 @@
   },
   "dependencies": {
     "@quantification/dsh-lucivy": "^0.1.0",
-    "@quantification/dsh-search-manager": "^0.1.0"
+    "@quantification/dsh-search-manager": "^0.1.0",
+    "@quantification/dsh-search-webui": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

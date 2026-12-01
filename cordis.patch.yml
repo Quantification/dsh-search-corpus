@@ -9,6 +9,8 @@
           name: "@quantification/dsh-search"
         - id: dsh-search-manager
           name: "@quantification/dsh-search-manager"
+        - id: dsh-search-webui
+          name: "@quantification/dsh-search-webui"
         - id: search-engines
           name: cordis:group
           group: true
