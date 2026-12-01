@@ -66,14 +66,29 @@ function create_engine(ctx: SearchManagerContext, factory: SearchEngineFactory):
 	return engine;
 }
 
-/** Plugin entry point: registers the system-prompt section and the search tool. */
-export function apply(ctx: SearchManagerContext): void {
+/** Compose and perform the full tool registration: system-prompt section + tool definition. */
+function register_tool(
+	ctx: SearchManagerContext,
+	tool_name: string,
+	tool_description: string,
+	tool_system_prompt_section: string,
+	search_engine: SearchEngine,
+): void {
 	ctx.systemPrompt.section({
-		name: 'tool:search-corpus',
+		name: 'tool:' + tool_name,
 		order: 500,
-		text: () => SEARCH_CORPUS_SYSTEM_PROMPT_TEXT,
+		text: () => tool_system_prompt_section,
 	});
 
+	const searchCorpusTool = createSearchCorpusTool(search_engine, {
+		name: tool_name,
+		description: tool_description,
+	});
+	ctx.tools.register(searchCorpusTool);
+}
+
+/** Plugin entry point: registers the system-prompt section and the search tool. */
+export function apply(ctx: SearchManagerContext): void {
 	const registry = ctx['search-engine-registry'];
 	let toolRegistered = false;
 
@@ -83,11 +98,13 @@ export function apply(ctx: SearchManagerContext): void {
 			return;
 		}
 		const engine = factory ? create_engine(ctx, factory) : get_engine(ctx);
-		const searchCorpusTool = createSearchCorpusTool(engine, {
-			name: 'search_corpus',
-			description: SEARCH_CORPUS_TOOL_DESCRIPTION,
-		});
-		ctx.tools.register(searchCorpusTool);
+		register_tool(
+			ctx,
+			'search_corpus',
+			SEARCH_CORPUS_TOOL_DESCRIPTION,
+			SEARCH_CORPUS_SYSTEM_PROMPT_TEXT,
+			engine,
+		);
 		toolRegistered = true;
 	}
 
@@ -98,6 +115,5 @@ export function apply(ctx: SearchManagerContext): void {
 	// Handle a factory that registered before this handler was attached.
 	if (registry.getFactories().length > 0) {
 		registerSearchTool(registry.getFactories()[0]);
-	} else {
-	}
+	} 
 }
