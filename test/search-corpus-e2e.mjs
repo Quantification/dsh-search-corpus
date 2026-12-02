@@ -27,7 +27,7 @@ import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinition
 // ===========================================================================
 
 class MockSearchEngine extends SearchEngine {
-  get providerId() { return 'mock-lucivy' }
+  get search_engine_id() { return 'mock-lucivy' }
   get name() { return 'Mock Lucivy' }
   get version() { return '0.1.0-test' }
 
@@ -133,7 +133,7 @@ async function endToEndTest() {
   // Use the real LucivySearchService so the test is truly end-to-end.
   const { LucivySearchService } = await import('../dsh-lucivy/lib/lucivy-search-service.js')
   const lucivyFactory = {
-    providerId: 'lucivy',
+    search_engine_id: 'lucivy',
     name: 'Lucivy',
     description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
     create: (_ctx) => new LucivySearchService(_ctx),

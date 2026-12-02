@@ -66,8 +66,8 @@ export function apply(ctx: Context): void {
  * instantiate search engines without depending on their concrete classes.
  */
 export interface SearchEngineFactory {
-  /** Stable logical identifier of this SearchEngine provider. */
-  readonly providerId: string
+  /** Stable identifier of this SearchEngine provider. */
+  readonly search_engine_id: string
 
   /** Human-readable provider name displayed in the WebUI. */
   readonly name: string
@@ -100,9 +100,9 @@ export class SearchEngineRegistry extends Service {
 
   /** Register a factory; returns a disposer that unregisters it. */
   register(factory: SearchEngineFactory): () => void {
-    this.factories.set(factory.providerId, factory)
+    this.factories.set(factory.search_engine_id, factory)
     this.onRegistrationHandler?.(factory)
-    return () => this.factories.delete(factory.providerId)
+    return () => this.factories.delete(factory.search_engine_id)
   }
 
   /** Sets a callback invoked when a factory is registered via {@link register}. */
@@ -163,7 +163,7 @@ export abstract class SearchEngine {
    * Must be unique within the SearchEngine provider registry.
    * Not an npm package name or Cordis plugin name.
    */
-  abstract readonly providerId: string
+  abstract readonly search_engine_id: string
 
   /**
    * Human-readable provider name displayed in the WebUI

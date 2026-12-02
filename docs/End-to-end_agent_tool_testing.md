@@ -19,7 +19,7 @@ A `ToolDefinition` returned by `defineTool` exposes `execute(args, exec)`. The t
 import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
 
 class MockSearchEngine extends SearchEngine {
-  get providerId() { return 'mock-lucivy' }
+  get search_engine_id() { return 'mock-lucivy' }
   get name() { return 'Mock Lucivy' }
   get version() { return '0.1.0-test' }
 
@@ -97,7 +97,7 @@ ctx['search-engine-registry'] = registry
 // Step 2: Register factory (dsh-lucivy plugin role)
 const { LucivySearchService } = await import('../dsh-lucivy/lib/lucivy-search-service.js')
 const lucivyFactory = {
-  providerId: 'lucivy',
+  search_engine_id: 'lucivy',
   name: 'Lucivy',
   description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
   create: (_ctx) => new LucivySearchService(_ctx),

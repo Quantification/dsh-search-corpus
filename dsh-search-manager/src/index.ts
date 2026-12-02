@@ -61,7 +61,7 @@ function get_engine(factory?: SearchEngineFactory): SearchEngine {
 
 	const engine = targetFactory.create(pluginCtx!);
 	if (!engine || typeof engine.search !== 'function') {
-		throw new Error(`SearchEngineFactory "${targetFactory.providerId}" did not return a valid SearchEngine`);
+		throw new Error(`SearchEngineFactory "${targetFactory.search_engine_id}" did not return a valid SearchEngine`);
 	}
 	return engine;
 }

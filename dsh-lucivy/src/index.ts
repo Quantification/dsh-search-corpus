@@ -23,7 +23,7 @@ declare module '@deepseek-ai/cordis' {
 export function apply(ctx: Context): void {
   const registry = ctx['search-engine-registry']
   const factory: SearchEngineFactory = {
-    providerId: 'lucivy',
+    search_engine_id: 'lucivy',
     name: 'Lucivy',
     description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
     create: (ctx: Context): SearchEngine => new LucivySearchService(ctx),

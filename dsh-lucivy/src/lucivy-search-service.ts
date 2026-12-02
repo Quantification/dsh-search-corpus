@@ -16,7 +16,7 @@ export class LucivySearchService extends SearchEngine {
   public readonly version = '0.1.0-stub'
 
   /** Stable logical identifier of this SearchEngine provider. */
-  public readonly providerId = 'lucivy'
+  public readonly search_engine_id = 'lucivy'
 
   /** Human-readable provider name displayed in the WebUI. */
   public readonly name = 'Lucivy'
