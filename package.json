@@ -28,7 +28,8 @@
   "scripts": {
     "build": "tsc -b tsconfig.json",
     "build:clean": "tsc -b tsconfig.json --clean",
-    "dump-config": "dsh --profile web --dump-config > ./dump-dsh-config.yml"
+    "dump-config": "dsh --profile web --dump-config > ./dump-dsh-config.yml",
+    "test": "node test/search-corpus-e2e.mjs"
   },
   "files": [
     "cordis.patch.yml",
