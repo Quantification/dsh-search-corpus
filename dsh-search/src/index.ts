@@ -60,6 +60,26 @@ export function apply(ctx: Context): void {
  */
 
 /**
+ * Settings for one agent-facing corpus-search tool, used by dsh-search-manager's
+ * public `register_tool()` to compose and register a tool via `ctx.tools.register()`.
+ *
+ * Populated from dsh-search-webui-managed settings (`Config.tools` entries) and
+ * passed as a single options-object argument to `register_tool()`.
+ */
+export interface ToolSetting {
+  /** Stable tool name, e.g. `search_corpus`. */
+  tool_name: string
+  /** Human-readable description sent to the model. */
+  tool_description: string
+  /** Text of the `tool:<tool_name>` system-prompt section. */
+  tool_system_prompt_section: string
+  /** SearchEngineFactory identifier this tool is wired to (e.g. `lucivy`). */
+  search_engine_id: string
+  /** Path to the corpus root this engine searches. */
+  path_to_corpus: string
+}
+
+/**
  * Factory that creates a {@link SearchEngine} instance bound to a Cordis context.
  *
  * Providers export a factory implementation so that consumers can discover and

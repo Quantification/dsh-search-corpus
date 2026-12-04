@@ -40,6 +40,9 @@ window.__ModuleLoader__.load({
       nameRequired: 'Tool name is required.',
       writeRefused: 'The change was refused. Reload the page and try again.',
       saving: 'Saving…',
+      registerTool: 'Register tool',
+      unsavedChanges: 'You have unsaved changes. Save or cancel before toggling registration.',
+      diagnosticClosed: 'Dismissed',
     }
     const zh = {
       title: '搜索工具',
@@ -59,6 +62,9 @@ window.__ModuleLoader__.load({
       nameRequired: '工具名称不能为空。',
       writeRefused: '更改被拒绝。请刷新页面后重试。',
       saving: '保存中…',
+      registerTool: '注册工具',
+      unsavedChanges: '您有未保存的更改。请先保存或取消，再切换注册状态。',
+      diagnosticClosed: '已关闭',
     }
 
     /** A blank tool row with every schema field present. */
@@ -107,18 +113,33 @@ window.__ModuleLoader__.load({
      * add/edit/delete writing through the shared config form.
      */
     function ToolSettingsCard(props) {
-      const { t, useConfig, addTool, saveTool, removeTool } = props
+      const { t, useConfig, addTool, saveTool, removeTool, form } = props
       const state = useConfig(s => s)
       const tools = state.status === 'ready' && state.value && Array.isArray(state.value.tools)
         ? state.value.tools
+        : []
+      const toggles = state.status === 'ready' && state.value && Array.isArray(state.value.toolToggles)
+        ? state.value.toolToggles
+        : []
+      const diagnostics = state.status === 'ready' && state.value && Array.isArray(state.value.toolDiagnostics)
+        ? state.value.toolDiagnostics
         : []
       const [expanded, setExpanded] = React.useState(-1)
       const [editing, setEditing] = React.useState(-1)
       const [draft, setDraft] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [notice, setNotice] = React.useState('')
+      const [alert, setAlert] = React.useState(null) // { index, message }
       const alive = React.useRef(true)
       React.useEffect(() => () => { alive.current = false }, [])
+
+      // Surface a fresh registration diagnostic as a close-button alert.
+      React.useEffect(() => {
+        const index = diagnostics.findIndex((msg) => msg && msg.length > 0)
+        if (index >= 0 && alive.current && (alert === null || alert.index !== index)) {
+          setAlert({ index, message: diagnostics[index] })
+        }
+      }, [diagnostics])
 
       const disabled = !state.writable || state.status !== 'ready' || busy
 
@@ -180,6 +201,35 @@ window.__ModuleLoader__.load({
         })
       }
 
+      /** Whether the edit draft for the tool at `index` has unsaved changes. */
+      function hasUnsavedChanges(index) {
+        if (!draft) return false
+        const current = tools[index]
+        if (!current) return true
+        return FIELDS.some(field => String(draft[field] ?? '') !== String(current[field] ?? ''))
+      }
+
+      function closeAlert() {
+        setAlert(null)
+        if (alert && alert.index != null) {
+          form.mutate([{ op: 'set', path: ['toolDiagnostics', String(alert.index)], value: '' }])
+        }
+      }
+
+      function toggleTool(index) {
+        const tool = tools[index]
+        if (!tool) return
+        const wanted = !toggles[index]
+
+        // If switching on, refuse while the edit card has unsaved changes.
+        if (wanted && editing === index && draft && hasUnsavedChanges(index)) {
+          setNotice(t('unsavedChanges'))
+          return
+        }
+
+        form.mutate([{ op: 'set', path: ['toolToggles', String(index)], value: wanted }])
+      }
+
       function toggle(index) {
         setExpanded(prev => prev === index ? -1 : index)
         if (editing === index) setEditing(-1)
@@ -217,6 +267,28 @@ window.__ModuleLoader__.load({
               h('strong', null, String(tool.tool_name || '')),
               h('span', null, t('engineId') + ': ' + String(tool.search_engine_id || '')),
               h('span', { style: { opacity: 0.75 } }, t('pathToCorpus') + ': ' + String(tool.path_to_corpus || '')),
+              h('label', { key: 'registerToggle', style: { display: 'inline-block', marginLeft: '10px' } },
+                h('div', { style: { fontSize: '11px', opacity: 0.65, marginBottom: '0', marginRight: '6px', display: 'inline-block', verticalAlign: 'middle' } }, t('registerTool')),
+                h('button', {
+                  type: 'button',
+                  role: 'switch',
+                  'aria-checked': toggles[index] ? 'true' : 'false',
+                  disabled: disabled,
+                  onClick: () => toggleTool(index),
+                  style: {
+                    width: '44px', height: '24px', borderRadius: '12px',
+                    background: toggles[index] ? 'var(--dsw-alias-color-success, #22c55e)' : 'currentColor',
+                    border: 'none', cursor: 'pointer', padding: 0, position: 'relative', display: 'inline-block',
+                    opacity: disabled ? 0.5 : 1,
+                  },
+                },
+                  h('span', {
+                    style: {
+                      position: 'absolute', top: '2px', left: toggles[index] ? '20px' : '2px',
+                      width: '20px', height: '20px', borderRadius: '50%',
+                      background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+                    },
+                  }))),
               h('span', { 'aria-hidden': true }, isOpen ? '▾' : '▸')),
           ]
           if (isOpen && !isEditing) {
@@ -261,6 +333,15 @@ window.__ModuleLoader__.load({
       return h('div', { style: { display: 'block' } },
         header,
         notice ? h('p', { role: 'status', style: { color: 'inherit' } }, notice) : null,
+        alert ? h('div', {
+          role: 'alert',
+          style: {
+            border: '1px solid currentColor', borderRadius: '6px', padding: '8px',
+            marginBottom: '8px', backgroundColor: 'rgba(0,0,0,0.05)',
+          },
+        },
+          h('p', { style: { margin: 0, marginBottom: '6px' } }, alert.message),
+          h('button', { type: 'button', onClick: closeAlert }, t('diagnosticClosed'))) : null,
         body)
     }
 
@@ -276,9 +357,15 @@ window.__ModuleLoader__.load({
             locale: NS,
             inject: () => ({
               hooks: { config: form },
-              addTool: (value) => form.mutate([
-                { op: 'set', path: ['tools', String(currentTools(form).length)], value: value },
-              ]),
+              form,
+              addTool: (value) => {
+                const index = currentTools(form).length
+                form.mutate([
+                  { op: 'set', path: ['tools', String(index)], value: value },
+                  { op: 'set', path: ['toolToggles', String(index)], value: false },
+                  { op: 'set', path: ['toolDiagnostics', String(index)], value: '' },
+                ])
+              },
               saveTool: (index, value) => form.mutate(FIELDS.map(field => ({
                 op: 'set', path: ['tools', String(index), field], value: value[field],
               }))),

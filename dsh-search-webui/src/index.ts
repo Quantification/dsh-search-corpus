@@ -1,20 +1,19 @@
 import z from '@deepseek-ai/schemastery'
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+import type { ToolSetting } from '@quantification/dsh-search'
+import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name = 'dsh-search-webui'
 
-/** One configurable search tool as shown and edited on the Plugins page. */
-export interface ToolSetting {
-  tool_name: string
-  tool_description: string
-  tool_system_prompt_section: string
-  search_engine_id: string
-  path_to_corpus: string
-}
-
-/** The plugin's own config: the editable list of tool settings. */
+/** The plugin's own config: the editable list of tool settings plus per-tool
+ * registration toggle state and diagnostic messages. */
 export interface Config {
-  tools: ToolSetting[]
+  tools: Volatile<ToolSetting[]>
+  /** Parallel array to `tools`: index i is the "register tool" toggle state for tool i. */
+  toolToggles: Volatile<boolean[]>
+  /** Parallel array to `tools`: index i is the last registration diagnostic for tool i. */
+  toolDiagnostics: Volatile<string[]>
 }
 
 /** Starter entry seeded from the values currently used by dsh-search-manager. */
@@ -43,13 +42,72 @@ const toolSettingSchema = z.object({
  * The list is volatile so DSH's settings service exposes it as a live form and
  * ConfigEditor persists edits into the user's profile settings document; the
  * bundle's own cordis.patch.yml stays row-only.
+ *
+ * `toolToggles` and `toolDiagnostics` are parallel volatile arrays indexed by
+ * tool position. They live as separate top-level volatile fields because
+ * schemastery disallows a volatile field nested inside an already-volatile
+ * field (the `tools` array).
  */
 export const Config = z.object({
   tools: z.array(toolSettingSchema).default(DEFAULT_TOOLS).volatile(),
+  toolToggles: z.array(z.boolean()).default([]).volatile(),
+  toolDiagnostics: z.array(z.string()).default([]).volatile(),
 })
 
-/**
- * Host half owns only configuration. The browser half renders the Plugins-page
- * card, so no Cordis service, tool registration, or other wiring happens here.
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    'loader/volatile-update'(paths: readonly (readonly string[])[]): void
+  }
+}
+
+interface SettingsService {
+  mutate(ns: string, ops: readonly { op: string; path: readonly string[]; value: unknown }[], expectedRevision?: number): Promise<void>
+}
+
+/** Host half: owns configuration and the per-tool "register tool" toggle.
+ *
+ * The toggle for each tool lives in a dedicated volatile field
+ * (`toolToggles[i]`). When the client flips a toggle, it writes to that field
+ * via `configForms.mutate`, which commits the volatile value and dispatches
+ * `loader/volatile-update` to this host. This handler reads the new toggle
+ * state and calls `dsh-search-manager/register_tool()` or `unregister_tool()`
+ * accordingly, writing the diagnostic back to `toolDiagnostics[i]` for the
+ * client to display in a close-button alert.
  */
-export function apply(): void {}
+export function apply(ctx: Context, config: Config): void {
+  const settings = ctx.get('settings') as SettingsService | undefined
+
+  ctx.on('loader/volatile-update', (paths) => {
+    for (const path of paths) {
+      if (path[0] !== 'toolToggles' || path[1] === undefined) continue
+      const index = Number(path[1])
+      if (!Number.isInteger(index) || index < 0) continue
+
+      const toggles = config.toolToggles.get()
+      const enabled = Boolean(toggles[index])
+      const tools = config.tools.get()
+      const tool = tools[index]
+      if (!tool) continue
+
+      let result: string
+      if (enabled) {
+        result = register_tool(tool)
+      } else {
+        result = unregister_tool(tool.tool_name)
+        // A successful unregister is a user choice; clear the diagnostic so the
+        // client does not show an unnecessary alert. Only surface failures.
+        if (result.startsWith(`Tool "${tool.tool_name}" unregistered successfully`)) {
+          result = ''
+        }
+      }
+
+      if (settings) {
+        void settings.mutate('dsh-search-webui', [
+          { op: 'set', path: ['toolDiagnostics', String(index)], value: result },
+        ]).catch((error: unknown) => {
+          ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
+        })
+      }
+    }
+  })
+}
