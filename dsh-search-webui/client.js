@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
     ]
 
     const en = {
-      title: 'Search tools',
+      title: 'Search tools, indexed by the agent-facing tool name:',
       add: 'Add tool',
       edit: 'Edit',
       delete: 'Delete',
@@ -40,7 +40,8 @@ window.__ModuleLoader__.load({
       nameRequired: 'Tool name is required.',
       writeRefused: 'The change was refused. Reload the page and try again.',
       saving: 'Saving…',
-      registerTool: 'Register tool',
+      registerTool: 'Register/Unregister',
+      expand: 'Expand',
       unsavedChanges: 'You have unsaved changes. Save or cancel before toggling registration.',
       diagnosticClosed: 'Dismissed',
     }
@@ -62,7 +63,8 @@ window.__ModuleLoader__.load({
       nameRequired: '工具名称不能为空。',
       writeRefused: '更改被拒绝。请刷新页面后重试。',
       saving: '保存中…',
-      registerTool: '注册工具',
+      registerTool: '注册/取消注册',
+      expand: '展开',
       unsavedChanges: '您有未保存的更改。请先保存或取消，再切换注册状态。',
       diagnosticClosed: '已关闭',
     }
@@ -248,22 +250,16 @@ window.__ModuleLoader__.load({
           const children = [
             h('div', {
               key: 'summary',
-              role: 'button',
-              tabIndex: 0,
-              onClick: () => toggle(index),
-              onKeyDown: (event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault()
-                  toggle(index)
-                }
-              },
-              style: { cursor: 'pointer', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'baseline' },
+              style: { display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'baseline' },
             },
               h('strong', null, String(tool.tool_name || '')),
               h('span', null, t('engineId') + ': ' + String(tool.search_engine_id || '')),
               h('span', { style: { opacity: 0.75 } }, t('pathToCorpus') + ': ' + String(tool.path_to_corpus || '')),
-              h('label', { key: 'registerToggle', style: { display: 'inline-block', marginLeft: '10px' } },
-                h('div', { style: { fontSize: '11px', opacity: 0.65, marginBottom: '0', marginRight: '6px', display: 'inline-block', verticalAlign: 'middle' } }, t('registerTool')),
+              h('div', {
+                key: 'registerToggle',
+                style: { display: 'flex', alignItems: 'center', gap: '6px', border: '1px solid currentColor', borderRadius: '4px', padding: '2px 6px' },
+              },
+                h('div', { style: { fontSize: '16px', opacity: 1 } }, t('registerTool')),
                 h('button', {
                   type: 'button',
                   role: 'switch',
@@ -284,7 +280,12 @@ window.__ModuleLoader__.load({
                       background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
                     },
                   }))),
-              h('span', { 'aria-hidden': true }, isOpen ? '▾' : '▸')),
+              h('button', {
+                type: 'button',
+                disabled: disabled,
+                onClick: () => toggle(index),
+                style: { marginLeft: 'auto' },
+              }, t('expand'))),
           ]
           if (isOpen && !isEditing) {
             children.push(h('div', { key: 'detail', style: { padding: '8px 4px 0 4px' } },

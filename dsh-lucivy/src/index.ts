@@ -3,7 +3,7 @@ import { SearchEngineFactory, SearchEngine, SearchEngineRegistry } from '@quanti
 import { type Context } from '@deepseek-ai/cordis'
 
 export const name = 'dsh-lucivy'
-export const inject = ['search-engine-registry', 'dsh-search-manager-ready', 'dsh-search-webui-ready']
+export const inject = ['search-engine-registry', 'dsh-search-webui-ready']
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
