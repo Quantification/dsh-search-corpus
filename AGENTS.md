@@ -62,7 +62,7 @@ dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
 - Root `package.json` declares `dsh.bundle.patch: "./cordis.patch.yml"` and the `workspaces` list.
 - `cordis.patch.yml` inserts plugin rows `dsh-search-registry` (`@quantification/dsh-search`), `dsh-search-manager` (`@quantification/dsh-search-manager`), and `dsh-lucivy` (`@quantification/dsh-lucivy`, inserted into the `search-engines` group via `dsh-lucivy/cordis.patch.yml`); each row id matches its plugin's `export const name`.
 - `dsh-search` mounts as Cordis plugin `dsh-search-registry` and provides the `SearchEngineRegistry` Cordis service under id `search-engine-registry`; providers and consumers discover engines through it instead of direct service registration.
-- `dsh-search-manager` declares `inject: ['tools', 'systemPrompt', 'search-engine-registry']`; `dsh-lucivy` declares `inject: ['search-engine-registry']`.
+- `dsh-search-manager` declares `inject: ['tools', 'systemPrompt', 'search-engine-registry']`; `dsh-search-webui` declares `inject: ['search-engine-registry', 'dsh-search-manager-ready']`; `dsh-lucivy` declares `inject: ['search-engine-registry', 'dsh-search-manager-ready', 'dsh-search-webui-ready']`. The two `*-ready` services are pure ordering indicators: `dsh-search-manager` provides `dsh-search-manager-ready` after `bindContext()`, and `dsh-search-webui` provides `dsh-search-webui-ready` after subscribing to `SearchEngineRegistry.setOnSearchEngineRegistrationHandler`. This guarantees `dsh-lucivy.apply()` runs only after both are ready.
 - Peer dependencies are declared per package and supplied by the DSH host at runtime.
 
 ## Git conventions

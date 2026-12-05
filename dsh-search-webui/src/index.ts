@@ -1,19 +1,22 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
-import type { ToolSetting } from '@quantification/dsh-search'
+import { SearchEngineFactory, SearchEngineRegistry, type ToolSetting } from '@quantification/dsh-search'
 import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name = 'dsh-search-webui'
 
-/** The plugin's own config: the editable list of tool settings plus per-tool
- * registration toggle state and diagnostic messages. */
+/** DSH services this plugin requires before it can mount. `dsh-search-webui-ready`
+ * is provided only after the factory-registration handler is subscribed, so
+ * dsh-lucivy cannot register its SearchEngineFactory before the handler is set. */
+export const inject = ['search-engine-registry', 'dsh-search-manager-ready'];
+
+/** The plugin's own config: the editable list of tool settings. Each tool row
+ * carries its own "register tool" toggle state (`registrationToggle`) and the
+ * last registration diagnostic (`registrationDiagnostic`) alongside the other
+ * tool settings, all inside the single volatile `tools` array. */
 export interface Config {
   tools: Volatile<ToolSetting[]>
-  /** Parallel array to `tools`: index i is the "register tool" toggle state for tool i. */
-  toolToggles: Volatile<boolean[]>
-  /** Parallel array to `tools`: index i is the last registration diagnostic for tool i. */
-  toolDiagnostics: Volatile<string[]>
 }
 
 /** Starter entry seeded from the values currently used by dsh-search-manager. */
@@ -26,6 +29,8 @@ const DEFAULT_TOOLS: ToolSetting[] = [
       'Use search_corpus to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; use the standard read tool with those line offsets to fetch the exact content when a range is needed.',
     search_engine_id: 'lucivy',
     path_to_corpus: 'dsh-lucivy/tmp/stub/corpus-stub.md',
+    registrationToggle: false,
+    registrationDiagnostic: '',
   },
 ]
 
@@ -36,6 +41,10 @@ const toolSettingSchema = z.object({
   tool_system_prompt_section: z.string().required(),
   search_engine_id: z.string().min(1).required(),
   path_to_corpus: z.string().min(1).required(),
+  /** Whether the "register tool" toggle is on for this tool. */
+  registrationToggle: z.boolean().default(false),
+  /** Last registration diagnostic string for this tool. */
+  registrationDiagnostic: z.string().default(''),
 })
 
 /**
@@ -43,20 +52,25 @@ const toolSettingSchema = z.object({
  * ConfigEditor persists edits into the user's profile settings document; the
  * bundle's own cordis.patch.yml stays row-only.
  *
- * `toolToggles` and `toolDiagnostics` are parallel volatile arrays indexed by
- * tool position. They live as separate top-level volatile fields because
- * schemastery disallows a volatile field nested inside an already-volatile
- * field (the `tools` array).
+ * `registrationToggle` and `registrationDiagnostic` live inside each tool row
+ * (alongside `tool_name`, `search_engine_id`, ...) rather than in separate
+ * top-level arrays, because schemastery disallows a `.volatile()` field nested
+ * inside an already-volatile field (the `tools` array). Because of that,
+ * `loader/volatile-update` only reports `['tools']` (the whole array) rather
+ * than per-field paths; the host handler below keeps a cached snapshot and
+ * diffs it against the current tools array to detect which
+ * `registrationToggle` changed.
  */
 export const Config = z.object({
   tools: z.array(toolSettingSchema).default(DEFAULT_TOOLS).volatile(),
-  toolToggles: z.array(z.boolean()).default([]).volatile(),
-  toolDiagnostics: z.array(z.string()).default([]).volatile(),
 })
 
 declare module '@deepseek-ai/cordis' {
   interface Events {
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
+  }
+  interface Context {
+    'search-engine-registry': SearchEngineRegistry
   }
 }
 
@@ -66,31 +80,74 @@ interface SettingsService {
 
 /** Host half: owns configuration and the per-tool "register tool" toggle.
  *
- * The toggle for each tool lives in a dedicated volatile field
- * (`toolToggles[i]`). When the client flips a toggle, it writes to that field
- * via `configForms.mutate`, which commits the volatile value and dispatches
- * `loader/volatile-update` to this host. This handler reads the new toggle
- * state and calls `dsh-search-manager/register_tool()` or `unregister_tool()`
- * accordingly, writing the diagnostic back to `toolDiagnostics[i]` for the
- * client to display in a close-button alert.
+ * The toggle lives on each tool row (`tools[i].registrationToggle`) inside
+ * the single volatile `tools` array. When the client flips a toggle it
+ * writes that field via `configForms.mutate`, which commits the volatile
+ * value and dispatches `loader/volatile-update` to this host.
+ *
+ * `paths: readonly (readonly string[])[]` — each entry is a key array
+ * addressing one changed volatile reference. Because only `tools` is
+ * `.volatile()` (not its nested fields), every change inside `tools`
+ * collapses to a single `['tools']` entry; there is no per-field granularity.
+ * The handler keeps a cached snapshot of the previous tools array and diffs
+ * it against the current one to detect which `registrationToggle` changed.
  */
 export function apply(ctx: Context, config: Config): void {
   const settings = ctx.get('settings') as SettingsService | undefined
+  const registry = ctx['search-engine-registry'] as SearchEngineRegistry
+
+  // Subscribe to factory registrations before signalling readiness. Providers
+  // (dsh-lucivy) are gated on dsh-search-webui-ready, which we provide after
+  // this subscription, so no factory can register before the handler is set.
+  registry.setOnSearchEngineRegistrationHandler((factory: SearchEngineFactory): void => {
+    const tools = config.tools.get()
+    for (let i = 0; i < tools.length; i++) {
+      const tool = tools[i]
+      if (!tool || !tool.registrationToggle) continue
+      if (tool.search_engine_id !== factory.search_engine_id) continue
+
+      const result = register_tool(tool)
+
+      if (settings) {
+        void settings.mutate('dsh-search-webui', [
+          { op: 'set', path: ['tools', String(i), 'registrationDiagnostic'], value: result },
+        ]).catch((error: unknown) => {
+          ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
+        })
+      }
+    }
+  })
+
+  // loader/volatile-update only reports ['tools'] (the whole array) — not per-field
+  // paths — because schemastery disallows a .volatile() field nested inside the
+  // already-volatile tools array. We keep a cached snapshot of the previous tools
+  // array and diff it against the current one to detect which registrationToggle
+  // changed.
+  let previousTools: readonly ToolSetting[] = config.tools.get()
 
   ctx.on('loader/volatile-update', (paths) => {
-    for (const path of paths) {
-      if (path[0] !== 'toolToggles' || path[1] === undefined) continue
-      const index = Number(path[1])
-      if (!Number.isInteger(index) || index < 0) continue
+    console.log('loader/volatile-update paths:', paths)
 
-      const toggles = config.toolToggles.get()
-      const enabled = Boolean(toggles[index])
-      const tools = config.tools.get()
-      const tool = tools[index]
+    // Only react when the tools array itself changed.
+    if (!paths.some((p) => p[0] === 'tools' && p.length === 1)) return
+
+    const current = config.tools.get()
+    console.log('loader/volatile-update current tools:', current)
+    const previous = previousTools
+    console.log('loader/volatile-update previous tools:', previous)
+
+    // Find which registrationToggle changed, then register/unregister that tool.
+    const maxLen = Math.max(current.length, previous.length)
+    for (let i = 0; i < maxLen; i++) {
+      const prevToggle = previous[i]?.registrationToggle
+      const currToggle = current[i]?.registrationToggle
+      if (prevToggle === currToggle) continue
+
+      const tool = current[i]
       if (!tool) continue
 
       let result: string
-      if (enabled) {
+      if (currToggle) {
         result = register_tool(tool)
       } else {
         result = unregister_tool(tool.tool_name)
@@ -103,11 +160,17 @@ export function apply(ctx: Context, config: Config): void {
 
       if (settings) {
         void settings.mutate('dsh-search-webui', [
-          { op: 'set', path: ['toolDiagnostics', String(index)], value: result },
+          { op: 'set', path: ['tools', String(i), 'registrationDiagnostic'], value: result },
         ]).catch((error: unknown) => {
           ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
         })
       }
     }
+
+    previousTools = current
   })
+
+  // Signal readiness last: everything above is wired. dsh-lucivy is gated on this
+  // service and cannot register its factory before the handler above is set.
+  ctx.reflect.provide('dsh-search-webui-ready', true)
 }

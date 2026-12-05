@@ -102,6 +102,10 @@ export function register_tool(toolSetting: ToolSetting): string {
 		return 'Registration failed: dsh-search-manager context is not bound.';
 	}
 
+	if (isRegistered(toolSetting.tool_name)) {
+		return `Tool "${toolSetting.tool_name}" is already registered.`;
+	}
+
 	try {
 		const engine = get_engine(toolSetting.search_engine_id);
 

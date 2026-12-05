@@ -77,6 +77,10 @@ export interface ToolSetting {
   search_engine_id: string
   /** Path to the corpus root this engine searches. */
   path_to_corpus: string
+  /** Whether the "register tool" toggle is on for this tool. */
+  registrationToggle: boolean
+  /** Last registration diagnostic string for this tool. */
+  registrationDiagnostic: string
 }
 
 /**

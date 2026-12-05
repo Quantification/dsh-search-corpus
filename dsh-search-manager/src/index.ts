@@ -41,4 +41,9 @@ export function apply(ctx: Context & {
 }): void {
 	// Write-once: capture the Cordis context as the first action.
 	bindContext(ctx);
+
+	// Signal readiness: manager context is bound and register_tool() can be
+	// called safely. dsh-lucivy is gated on this service and cannot register
+	// its factory before bindContext() has run.
+	ctx.reflect.provide('dsh-search-manager-ready', true);
 }

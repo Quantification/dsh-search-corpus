@@ -118,12 +118,6 @@ window.__ModuleLoader__.load({
       const tools = state.status === 'ready' && state.value && Array.isArray(state.value.tools)
         ? state.value.tools
         : []
-      const toggles = state.status === 'ready' && state.value && Array.isArray(state.value.toolToggles)
-        ? state.value.toolToggles
-        : []
-      const diagnostics = state.status === 'ready' && state.value && Array.isArray(state.value.toolDiagnostics)
-        ? state.value.toolDiagnostics
-        : []
       const [expanded, setExpanded] = React.useState(-1)
       const [editing, setEditing] = React.useState(-1)
       const [draft, setDraft] = React.useState(null)
@@ -134,12 +128,13 @@ window.__ModuleLoader__.load({
       React.useEffect(() => () => { alive.current = false }, [])
 
       // Surface a fresh registration diagnostic as a close-button alert.
+      // The diagnostic lives on each tool row at tools[i].registrationDiagnostic.
       React.useEffect(() => {
-        const index = diagnostics.findIndex((msg) => msg && msg.length > 0)
+        const index = tools.findIndex((t) => t && t.registrationDiagnostic && t.registrationDiagnostic.length > 0)
         if (index >= 0 && alive.current && (alert === null || alert.index !== index)) {
-          setAlert({ index, message: diagnostics[index] })
+          setAlert({ index, message: tools[index].registrationDiagnostic })
         }
-      }, [diagnostics])
+      }, [tools])
 
       const disabled = !state.writable || state.status !== 'ready' || busy
 
@@ -212,14 +207,14 @@ window.__ModuleLoader__.load({
       function closeAlert() {
         setAlert(null)
         if (alert && alert.index != null) {
-          form.mutate([{ op: 'set', path: ['toolDiagnostics', String(alert.index)], value: '' }])
+          form.mutate([{ op: 'set', path: ['tools', String(alert.index), 'registrationDiagnostic'], value: '' }])
         }
       }
 
       function toggleTool(index) {
         const tool = tools[index]
         if (!tool) return
-        const wanted = !toggles[index]
+        const wanted = !tool.registrationToggle
 
         // If switching on, refuse while the edit card has unsaved changes.
         if (wanted && editing === index && draft && hasUnsavedChanges(index)) {
@@ -227,7 +222,7 @@ window.__ModuleLoader__.load({
           return
         }
 
-        form.mutate([{ op: 'set', path: ['toolToggles', String(index)], value: wanted }])
+        form.mutate([{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: wanted }])
       }
 
       function toggle(index) {
@@ -272,19 +267,19 @@ window.__ModuleLoader__.load({
                 h('button', {
                   type: 'button',
                   role: 'switch',
-                  'aria-checked': toggles[index] ? 'true' : 'false',
+                  'aria-checked': tool.registrationToggle ? 'true' : 'false',
                   disabled: disabled,
                   onClick: () => toggleTool(index),
                   style: {
                     width: '44px', height: '24px', borderRadius: '12px',
-                    background: toggles[index] ? 'var(--dsw-alias-color-success, #22c55e)' : 'currentColor',
+                    background: tool.registrationToggle ? 'var(--dsw-alias-color-success, #22c55e)' : 'currentColor',
                     border: 'none', cursor: 'pointer', padding: 0, position: 'relative', display: 'inline-block',
                     opacity: disabled ? 0.5 : 1,
                   },
                 },
                   h('span', {
                     style: {
-                      position: 'absolute', top: '2px', left: toggles[index] ? '20px' : '2px',
+                      position: 'absolute', top: '2px', left: tool.registrationToggle ? '20px' : '2px',
                       width: '20px', height: '20px', borderRadius: '50%',
                       background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
                     },
@@ -361,9 +356,10 @@ window.__ModuleLoader__.load({
               addTool: (value) => {
                 const index = currentTools(form).length
                 form.mutate([
-                  { op: 'set', path: ['tools', String(index)], value: value },
-                  { op: 'set', path: ['toolToggles', String(index)], value: false },
-                  { op: 'set', path: ['toolDiagnostics', String(index)], value: '' },
+                  { op: 'set', path: ['tools', String(index)], value: Object.assign({}, value, {
+                    registrationToggle: false,
+                    registrationDiagnostic: '',
+                  }) },
                 ])
               },
               saveTool: (index, value) => form.mutate(FIELDS.map(field => ({

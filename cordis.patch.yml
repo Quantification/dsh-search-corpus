@@ -2,8 +2,6 @@
     - id: dsh-search
       name: cordis:group
       group: true
-      isolate:
-        corpus-search-engine: true
       config:
         - id: dsh-search-registry
           name: "@quantification/dsh-search"
