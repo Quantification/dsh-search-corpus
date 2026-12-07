@@ -26,7 +26,7 @@ export function apply(ctx: Context): void {
     search_engine_id: 'lucivy',
     name: 'Lucivy',
     description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
-    create: (): SearchEngine => new LucivySearchEngine(),
+    create: (path_to_corpus: string): SearchEngine => new LucivySearchEngine(path_to_corpus),
   }
   registry.register(factory)
 }

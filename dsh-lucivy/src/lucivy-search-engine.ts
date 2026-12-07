@@ -31,9 +31,9 @@ export class LucivySearchEngine extends SearchEngine {
   /** Pre-computed fixed hits, keyed by (path, heading) for dedupe. */
   private readonly hits: SearchHit[]
 
-  constructor() {
+  constructor(path_to_corpus: string) {
     super();
-    // No Cordis Service base class; ctx parameter removed (unused).
+    // No Cordis Service base class; path_to_corpus accepted but unused by stub.
     this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
 
     // Read the stub file raw lines synchronously.

@@ -100,7 +100,7 @@ export interface SearchEngineFactory {
   readonly description?: string
 
   /** Create a SearchEngine instance. */
-  create(): SearchEngine
+  create(path_to_corpus: string): SearchEngine
 }
 
 /**
@@ -137,12 +137,12 @@ export class SearchEngineRegistry extends Service {
   }
 
   /** Look up a factory by stable id and instantiate a SearchEngine. */
-  getEngine(search_engine_id: string): SearchEngine {
+  getEngine(search_engine_id: string, path_to_corpus: string): SearchEngine {
     const factory = this.factories.get(search_engine_id)
     if (!factory) {
       throw new Error(`No SearchEngineFactory registered with search_engine_id "${search_engine_id}"`)
     }
-    const engine = factory.create()
+    const engine = factory.create(path_to_corpus)
     if (!engine || typeof engine.search !== 'function') {
       throw new Error(`SearchEngineFactory "${search_engine_id}" did not return a valid SearchEngine`)
     }
