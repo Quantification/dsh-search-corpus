@@ -190,27 +190,8 @@ export type SearchResult = SearchHit[];
  */
 
 export abstract class SearchEngine {
-  /**
-   * Stable logical identifier of this SearchEngine provider.
-   * Must be unique within the SearchEngine provider registry.
-   * Not an npm package name or Cordis plugin name.
-   */
-  abstract readonly search_engine_id: string
-
-  /**
-   * Human-readable provider name displayed in the WebUI
-   * and other provider-selection interfaces.
-   */
-  abstract readonly name: string
-
-  /**
-   * Optional human-readable description of the provider,
-   * displayed alongside its name in the WebUI.
-   */
-  abstract readonly description?: string
-
-  /** Service version. */
-  abstract readonly version: string
+  /** Path to the corpus root this engine searches. */
+  abstract readonly path_to_corpus: string
 
   /**
    * Execute a search against the configured corpus.

@@ -11,17 +11,8 @@ import { readFileSync } from 'node:fs'
  * no ranking or indexing is performed.
  */
 export class LucivySearchEngine extends SearchEngine {
-  /** Service version. */
-  public readonly version = '0.1.0-stub'
-
-  /** Stable logical identifier of this SearchEngine provider. */
-  public readonly search_engine_id = 'lucivy'
-
-  /** Human-readable provider name displayed in the WebUI. */
-  public readonly name = 'Lucivy'
-
-  /** Optional human-readable description of the provider. */
-  public readonly description = 'Stub Lucivy-backed search engine for @quantification/dsh-search'
+  /** Path to the corpus root this engine searches. */
+  public readonly path_to_corpus: string
 
   /** The stub markdown file path, resolved relative to this module's URL. */
   private readonly stubPath: string
@@ -33,7 +24,8 @@ export class LucivySearchEngine extends SearchEngine {
 
   constructor(path_to_corpus: string) {
     super();
-    // No Cordis Service base class; path_to_corpus accepted but unused by stub.
+    this.path_to_corpus = path_to_corpus;
+    // No Cordis Service base class; path_to_corpus stored for use by subclasses.
     this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
 
     // Read the stub file raw lines synchronously.
