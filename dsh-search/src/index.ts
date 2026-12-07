@@ -99,13 +99,8 @@ export interface SearchEngineFactory {
   /** Optional human-readable description of the provider. */
   readonly description?: string
 
-  /**
-   * Create a SearchEngine instance bound to the given Cordis context.
-   *
-   * @param ctx - the Cordis context to bind the engine to.
-   * @returns a new SearchEngine instance.
-   */
-  create(ctx: Context): SearchEngine
+  /** Create a SearchEngine instance. */
+  create(): SearchEngine
 }
 
 /**
@@ -139,6 +134,19 @@ export class SearchEngineRegistry extends Service {
   /** Returns all registered SearchEngine factories, in registration order. */
   getFactories(): SearchEngineFactory[] {
     return [...this.factories.values()]
+  }
+
+  /** Look up a factory by stable id and instantiate a SearchEngine. */
+  getEngine(search_engine_id: string): SearchEngine {
+    const factory = this.factories.get(search_engine_id)
+    if (!factory) {
+      throw new Error(`No SearchEngineFactory registered with search_engine_id "${search_engine_id}"`)
+    }
+    const engine = factory.create()
+    if (!engine || typeof engine.search !== 'function') {
+      throw new Error(`SearchEngineFactory "${search_engine_id}" did not return a valid SearchEngine`)
+    }
+    return engine
   }
 }
 

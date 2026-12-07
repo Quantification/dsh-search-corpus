@@ -1,4 +1,3 @@
-import { type Context } from '@deepseek-ai/cordis'
 import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantification/dsh-search'
 import { readFileSync } from 'node:fs'
 
@@ -32,9 +31,9 @@ export class LucivySearchService extends SearchEngine {
   /** Pre-computed fixed hits, keyed by (path, heading) for dedupe. */
   private readonly hits: SearchHit[]
 
-  constructor(ctx: Context) {
+  constructor() {
     super();
-    // No Cordis Service base class; ctx is retained for potential future use.
+    // No Cordis Service base class; ctx parameter removed (unused).
     this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
 
     // Read the stub file raw lines synchronously.

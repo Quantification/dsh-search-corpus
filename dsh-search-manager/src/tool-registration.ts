@@ -63,32 +63,6 @@ export function isRegistered(tool_name: string): boolean {
 	return toolDisposers.has(tool_name);
 }
 
-/** Discover a SearchEngine factory by its stable id and instantiate an engine.
- *
- * Replaces the previous first-registered `get_engine(factory?)` lookup: the
- * consumer now specifies which engine to wire via `search_engine_id` (matched
- * against `SearchEngineFactory.search_engine_id`, e.g. dsh-lucivy's `lucivy`).
- *
- * @param search_engine_id - stable id of the registered SearchEngineFactory.
- * @returns a bound SearchEngine instance.
- * @throws if no factory with that id is registered, or it did not return a valid engine.
- */
-export function get_engine(search_engine_id: string): SearchEngine {
-	const registry = pluginCtx!['search-engine-registry'];
-	const factories = registry.getFactories();
-
-	const targetFactory = factories.find((factory) => factory.search_engine_id === search_engine_id);
-	if (!targetFactory) {
-		throw new Error(`No SearchEngineFactory registered with search_engine_id "${search_engine_id}"`);
-	}
-
-	const engine = targetFactory.create(pluginCtx!);
-	if (!engine || typeof engine.search !== 'function') {
-		throw new Error(`SearchEngineFactory "${targetFactory.search_engine_id}" did not return a valid SearchEngine`);
-	}
-	return engine;
-}
-
 /** Compose and perform the full tool registration: system-prompt section + tool definition.
  *
  * Public entry point for the settings-driven workflow: the WebUI edit card packs
@@ -107,7 +81,8 @@ export function register_tool(toolSetting: ToolSetting): string {
 	}
 
 	try {
-		const engine = get_engine(toolSetting.search_engine_id);
+		const registry = pluginCtx['search-engine-registry']
+		const engine = registry.getEngine(toolSetting.search_engine_id)
 
 		const disposeSystemPrompt = pluginCtx.systemPrompt.section({
 			name: 'tool:' + toolSetting.tool_name,
