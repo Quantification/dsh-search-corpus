@@ -1,4 +1,4 @@
-import { bindContext, register_tool, unregister_tool, SearchManagerContext } from './search-engines-setup.js'
+import { bindContext, register_tool, unregister_tool, SearchManagerContext } from './tool-registration.js'
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name: string = 'dsh-search-manager';
