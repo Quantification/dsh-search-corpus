@@ -1,5 +1,4 @@
-import { type Context } from '@deepseek-ai/cordis'
-import { bindContext, register_tool, unregister_tool } from './search-engines-setup.js'
+import { bindContext, register_tool, unregister_tool, SearchManagerContext } from './search-engines-setup.js'
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name: string = 'dsh-search-manager';
@@ -24,21 +23,7 @@ export { register_tool, unregister_tool };
  *
  * @param ctx - the Cordis context injected into dsh-search-manager.
  */
-export function apply(ctx: Context & {
-	/** System-prompt section registry, injected by the plugin at mount time. */
-	systemPrompt: {
-		section: (config: {
-			name: string;
-			order: number;
-			text: () => string;
-		}) => void;
-	};
-	/** Tools registry, injected by the plugin at mount time. */
-	tools: {
-		register: (tool: any) => void;
-	};
-	'search-engine-registry': import('@quantification/dsh-search').SearchEngineRegistry;
-}): void {
+export function apply(ctx: SearchManagerContext): void {
 	// Write-once: capture the Cordis context as the first action.
 	bindContext(ctx);
 

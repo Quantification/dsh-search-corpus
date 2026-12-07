@@ -18,7 +18,7 @@ declare module '@deepseek-ai/cordis' {
  * to apply's parameter only, keeping the shared Cordis Context unmodified.
  * This gives TypeScript the injected-property shapes without global
  * declaration merging that would affect every Cordis consumer. */
-type SearchManagerContext = Context & {
+export type SearchManagerContext = Context & {
 	/** System-prompt section registry, injected by the plugin at mount time. */
 	systemPrompt: {
 		section: (config: {
@@ -126,7 +126,7 @@ export function register_tool(toolSetting: ToolSetting): string {
 			tools: disposeTools,
 		});
 
-		return `Tool "${toolSetting.tool_name}" registered successfully (engine "${toolSetting.search_engine_id}").`;
+		return `Tool "${toolSetting.tool_name}" registered (engine "${toolSetting.search_engine_id}").`;
 	} catch (err) {
 		return `Registration failed for "${toolSetting.tool_name}": ${err instanceof Error ? err.message : String(err)}`;
 	}

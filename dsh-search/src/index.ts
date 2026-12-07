@@ -90,7 +90,7 @@ export interface ToolSetting {
  * instantiate search engines without depending on their concrete classes.
  */
 export interface SearchEngineFactory {
-  /** Stable identifier of this SearchEngine provider. */
+  /** Stable identifier of this SearchEngine provider in SearchEngineRegistry. */
   readonly search_engine_id: string
 
   /** Human-readable provider name displayed in the WebUI. */
