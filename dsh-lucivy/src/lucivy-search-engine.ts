@@ -2,7 +2,7 @@ import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantific
 import { readFileSync } from 'node:fs'
 
 /**
- * Stub search-service provider for `dsh-lucivy`.
+ * Stub search-engine for `dsh-lucivy`.
  *
  * A plain SearchEngine implementation; no Cordis service registration is performed
  * here. The engine is created by `dsh-lucivy`'s factory, which registers itself
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
  * returns deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`;
  * no ranking or indexing is performed.
  */
-export class LucivySearchService extends SearchEngine {
+export class LucivySearchEngine extends SearchEngine {
   /** Service version. */
   public readonly version = '0.1.0-stub'
 

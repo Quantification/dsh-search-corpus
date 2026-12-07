@@ -1,4 +1,4 @@
-import { LucivySearchService } from './lucivy-search-service.js'
+import { LucivySearchEngine } from './lucivy-search-engine.js'
 import { SearchEngineFactory, SearchEngine, SearchEngineRegistry } from '@quantification/dsh-search'
 import { type Context } from '@deepseek-ai/cordis'
 
@@ -26,7 +26,7 @@ export function apply(ctx: Context): void {
     search_engine_id: 'lucivy',
     name: 'Lucivy',
     description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
-    create: (): SearchEngine => new LucivySearchService(),
+    create: (): SearchEngine => new LucivySearchEngine(),
   }
   registry.register(factory)
 }
