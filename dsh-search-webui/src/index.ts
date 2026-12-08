@@ -7,9 +7,7 @@ import { DEFAULT_TOOLS } from './defaultTools.js'
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
 export const name = 'dsh-search-webui'
 
-/** DSH services this plugin requires before it can mount. `dsh-search-webui-ready`
- * is provided only after the factory-registration handler is subscribed, so
- * dsh-lucivy cannot register its SearchEngineFactory before the handler is set. */
+/** DSH services this plugin requires before it can mount. */
 export const inject = ['search-engine-registry', 'dsh-search-manager-ready'];
 
 /** The plugin's own config: the editable list of tool settings. Each tool row

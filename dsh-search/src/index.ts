@@ -151,8 +151,8 @@ export class SearchEngineRegistry extends Service {
 }
 
 /**
- * Input to a search. `query` MUST be non-empty after trimming; the consumer
- * rejects empty queries before calling the engine.
+ * Input to a search. `query` MUST be non-empty after trimming; the engine
+ * rejects empty queries before searching.
  */
 export interface SearchRequest {
   /** Natural-language or keyword query. Non-empty after trimming. */

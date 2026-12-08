@@ -28,7 +28,9 @@ export function apply(ctx: SearchManagerContext): void {
 	bindContext(ctx);
 
 	// Signal readiness: manager context is bound and register_tool() can be
-	// called safely. dsh-lucivy is gated on this service and cannot register
-	// its factory before bindContext() has run.
+	// called safely. dsh-search-webui is gated on this service (it injects
+	// 'dsh-search-manager-ready'), and dsh-lucivy is in turn gated on
+	// 'dsh-search-webui-ready', which the webui provides only after its
+	// factory-registration handler is set.
 	ctx.reflect.provide('dsh-search-manager-ready', true);
 }

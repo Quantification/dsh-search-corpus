@@ -25,7 +25,8 @@ export class LucivySearchEngine extends SearchEngine {
   constructor(path_to_corpus: string) {
     super();
     this.path_to_corpus = path_to_corpus;
-    // No Cordis Service base class; path_to_corpus stored for use by subclasses.
+    // path_to_corpus stored to satisfy the SearchEngine abstract member and for
+    // use by external consumers; the stub path itself is derived from import.meta.url.
     this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
 
     // Read the stub file raw lines synchronously.
@@ -64,7 +65,7 @@ export class LucivySearchEngine extends SearchEngine {
       return ''
     }
 
-    // Helper: find nearest enclosing ATX heading after the given 1-based line.
+    // Helper: find nearest enclosing ATX heading at or after the given 1-based line.
     const headingAtOrBelow = (startLine1based: number): string => {
       const zeroBased = startLine1based - 1
       if (zeroBased >= rawLines.length) return ''

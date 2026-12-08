@@ -1,6 +1,6 @@
 import type { ToolSetting } from '@quantification/dsh-search'
 
-/** Starter entry seeded from the values currently used by dsh-search-manager. */
+/** Starter entry of tool settings. */
 export const DEFAULT_TOOLS: ToolSetting[] = [
   {
     tool_name: 'search_corpus',
