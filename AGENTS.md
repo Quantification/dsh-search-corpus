@@ -4,32 +4,23 @@ DSH Cordis bundle providing full-text search over a local text corpus.
 
 ## Project goal
 
-An npm-workspace monorepo (root bundle + 3 member packages) inside one git root. The repository root (`dsh-search-corpus`) and `.git/` are unchanged.
+An npm-workspace monorepo (root bundle + 4 member packages) inside one git root. The repository root (`dsh-search-corpus`) and `.git/` are unchanged.
 
 The root package is codeless (no `main`/`types`/`peerDependencies`); its only runtime artifact is `cordis.patch.yml`, which inserts Cordis plugin rows into a host profile. Everything else is implemented by the workspace member packages.
 
-## Architecture (3 packages)
+## Architecture (5 packages)
 
-| Directory             | Package                              | Role                                                     |
-| --------------------- | ------------------------------------ | -------------------------------------------------------- |
-| (root)                | `@quantification/dsh-search-corpus`  | Cordis bundle root; owns `cordis.patch.yml` and          |
-|                       |                                      | `locale/` display metadata                               |
-| `dsh-search/`         | `@quantification/dsh-search`         | Contract + registry host: `SearchRequest` , `SearchHit` , |
-|                       |                                      | `SearchResult` , abstract `SearchEngine` , `SearchEngineFactory`, |
-|                       |                                      | and Cordis service `SearchEngineRegistry` (`dsh-search-registry`). |
-| `dsh-search-manager/` | `@quantification/dsh-search-manager` | Consumer: Cordis plugin `dsh-search-manager` registering |
-|                       |                                      | `search_corpus` ; injects `search-engine-registry` , takes |
-|                       |                                      | the first registered `SearchEngineFactory` , instantiates  |
-|                       |                                      | an engine and delegates `search` to it.                  |
-| `dsh-lucivy/`         | `@quantification/dsh-lucivy`         | Provider: Cordis plugin `dsh-lucivy` ; `LucivySearchService` |
-|                       |                                      | extends `SearchEngine` ; injects `search-engine-registry` |
-|                       |                                      | and registers its `SearchEngineFactory` in `apply()` .   |
+- **(root)** — `@quantification/dsh-search-corpus`: Cordis bundle root; owns `cordis.patch.yml` and `locale/` display metadata.
+- **`dsh-search/`** — `@quantification/dsh-search`: Contract + registry host: `SearchRequest`, `SearchHit`, `SearchResult`, abstract `SearchEngine`, `SearchEngineFactory`, and Cordis service `SearchEngineRegistry` (`dsh-search-registry`).
+- **`dsh-search-manager/`** — `@quantification/dsh-search-manager`: Consumer: Cordis plugin `dsh-search-manager` registering `search_corpus`; injects `search-engine-registry`, looks up a factory by `search_engine_id`, instantiates an engine and delegates `search` to it.
+- **`dsh-lucivy/`** — `@quantification/dsh-lucivy`: Provider: Cordis plugin `dsh-lucivy`; `LucivySearchEngine` extends `SearchEngine`; injects `search-engine-registry` and `dsh-search-webui-ready`, and registers its `SearchEngineFactory` in `apply()`.
+- **`dsh-search-webui/`** — `@quantification/dsh-search-webui`: Host: Cordis plugin `dsh-search-webui`; owns the editable list of tool settings (`Config.tools`), drives per-tool "register tool" toggles, subscribes to `SearchEngineRegistry` factory-registration events, and provides `dsh-search-webui-ready` after subscribing.
 
 ## Contract split
 
-`@quantification/dsh-search` defines the boundary and depends on neither provider nor consumer:
+`@quantification/dsh-search` owns Cordis service SearchEngineRegistry (dsh-search-registry), defines the boundary and depends on neither provider nor consumer:
 - **Providers** (`dsh-lucivy`) implement `SearchEngine.search`, inject `search-engine-registry`, and register a `SearchEngineFactory` in `apply()`.
-- **Consumers** (`dsh-search-manager`) inject `search-engine-registry`, take the first registered `SearchEngineFactory`, instantiate an engine, and turn a model's `search_corpus` call into a contract request delegated to `engine.search`.
+- **Consumers** (`dsh-search-manager`) inject `search-engine-registry`, look up a factory by `search_engine_id`, instantiate an engine, and turn a model's `search_corpus` call into a contract request delegated to `engine.search`.
 
 The dependency arrow always points into `dsh-search`: `dsh-lucivy → dsh-search` and `dsh-search-manager → dsh-search`. `dsh-search` must never import a provider or contain ranking/indexing logic.
 
