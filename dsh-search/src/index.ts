@@ -73,6 +73,8 @@ export interface ToolSetting {
   tool_description: string
   /** Text of the `tool:<tool_name>` system-prompt section. */
   tool_system_prompt_section: string
+  /** Sort position (ascending) of the `tool:<tool_name>` system-prompt section within the concatenated system prompt; ties are broken by code-unit name order. Defaults to 3000 (the tool-guidance band). DSH allocations place harness identity at -1000, deployment persona at 0, and tool guidance spanning 1000–2800 for local and higher-level tools, with final-output obligations occupying bands like 9000 and above. */
+  tool_system_prompt_section_order: number
   /** SearchEngineFactory identifier this tool is wired to (e.g. `lucivy`). */
   search_engine_id: string
   /** Path to the corpus root this engine searches. */

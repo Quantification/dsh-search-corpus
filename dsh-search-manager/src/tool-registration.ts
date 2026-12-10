@@ -83,10 +83,9 @@ export function register_tool(toolSetting: ToolSetting): string {
 	try {
 		const registry = pluginCtx['search-engine-registry']
 		const engine = registry.getEngine(toolSetting.search_engine_id, toolSetting.path_to_corpus)
-
-		const disposeSystemPrompt = pluginCtx.systemPrompt.section({
+			const disposeSystemPrompt = pluginCtx.systemPrompt.section({
 			name: 'tool:' + toolSetting.tool_name,
-			order: 500,
+			order: toolSetting.tool_system_prompt_section_order,
 			text: () => toolSetting.tool_system_prompt_section,
 		});
 

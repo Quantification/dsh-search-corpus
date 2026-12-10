@@ -23,6 +23,8 @@ const toolSettingSchema = z.object({
   tool_name: z.string().min(1).required(),
   tool_description: z.string().required(),
   tool_system_prompt_section: z.string().required(),
+  /** Sort position (ascending) of the tool's system-prompt section; defaults to 3000 (the tool-guidance band). */
+  tool_system_prompt_section_order: z.number().default(3000),
   search_engine_id: z.string().min(1).required(),
   path_to_corpus: z.string().min(1).required(),
   /** Whether the "register tool" toggle is on for this tool. */

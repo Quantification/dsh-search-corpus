@@ -2,6 +2,11 @@
 
 DSH Cordis bundle providing full-text search over a local text corpus.
 
+## The path to Deepseek Harness documentation:
+```path
+~\.nvm\versions\node\v24.22.2\lib\node_modules\@deepseek-ai\dsh\docs\
+``` 
+
 ## Project goal
 
 An npm-workspace monorepo (root bundle + 4 member packages) inside one git root. The repository root (`dsh-search-corpus`) and `.git/` are unchanged.
