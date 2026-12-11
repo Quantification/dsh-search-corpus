@@ -4,11 +4,8 @@ import { readFileSync } from 'node:fs'
 /**
  * Stub search-engine for `dsh-lucivy`.
  *
- * A plain SearchEngine implementation; no Cordis service registration is performed
- * here. The engine is created by `dsh-lucivy`'s factory, which registers itself
- * with the `SearchEngineRegistry` during `apply(ctx)`. The `search` implementation
- * returns deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`;
- * no ranking or indexing is performed.
+ * A plain SearchEngine implementation. The engine is created by `dsh-lucivy`'s factory. The `search` implementation
+ * returns deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`.
  */
 export class LucivySearchEngine extends SearchEngine {
   /** Path to the corpus root this engine searches. */
