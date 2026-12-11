@@ -112,8 +112,6 @@ export function apply(ctx: Context, config: Config): void {
   let previousTools: readonly ToolSetting[] = config.tools.get()
 
   ctx.on('loader/volatile-update', (paths) => {
-    console.log('loader/volatile-update paths:', paths)
-
     // Only react when the tools array itself changed.
     if (!paths.some((p) => p[0] === 'tools' && p.length === 1)) return
 
