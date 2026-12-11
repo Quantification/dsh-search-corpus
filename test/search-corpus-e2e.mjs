@@ -1,55 +1,37 @@
 /**
  * End-to-end test for `dsh-search-corpus` without LLM.
  *
- * This demonstrates how to test the `search_corpus` agent tool by initiating
- * the registered tool invocation directly, as if it were an agent's call.
+ * Mirrors the real Cordis plugin chain (registry -> provider -> manager -> webui
+ * toggle) and drives `search_corpus` through `tool.execute()` directly, as an
+ * agent's call would be driven, bypassing the LLM.
  *
- * Two approaches are shown:
+ * For the Cordis-free unit test of `createSearchCorpusTool`, see
+ * `test/search-corpus-unit.mjs`.
  *
- * 1. Unit-level: call `createSearchCorpusTool` directly with a mock engine.
- *    Tests the tool's execute path (schema, args, error mapping) without
- *    Cordis at all.
- *
- * 2. End-to-end (Cordis): mirror the real plugin chain —
- *    dsh-search-registry → dsh-lucivy → dsh-search-manager — then invoke the
- *    registered tool through `tool.execute()` directly, bypassing the LLM.
- *    This is how DSH natively tests agent tools (see Cordis tutorial
- *    "7. Into the harness": register via `ctx.tools.register()`, drive a call
- *    through `ctx.tools.execute()` or `tool.execute()` without a model).
+ * Run from the bundle root after building:
+ *   npm run build --workspaces --if-present   # compiles src/ -> lib/
+ *   npm test                                   # node test/search-corpus-e2e.mjs
  */
 
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
-import { SearchEngine, SearchEngineRegistry } from '../dsh-search/lib/index.js'
-import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
+import { SearchEngineRegistry } from '../dsh-search/lib/index.js'
+import { apply as applySearchManager, register_tool } from '../dsh-search-manager/lib/index.js'
+import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
 
-// ===========================================================================
-// 1. Mock SearchEngine (stand-in for dsh-lucivy's LucivySearchService)
-// ===========================================================================
+// Stub corpus path, resolved the same way LucivySearchEngine resolves it
+// (relative to dsh-lucivy/lib/lucivy-search-engine.js).
+const STUB_PATH = new URL('../dsh-lucivy/tmp/stub/corpus-stub.md', import.meta.url).pathname
+const rawLines = readFileSync(STUB_PATH, 'utf-8').split('\n')
+if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') rawLines.pop()
 
-class MockSearchEngine extends SearchEngine {
-  get search_engine_id() { return 'mock-lucivy' }
-  get name() { return 'Mock Lucivy' }
-  get version() { return '0.1.0-test' }
-
-  async search(input, _opts) {
-    if (input.query.trim() === '') {
-      throw new Error('query must be non-empty')
-    }
-    return [{
-      path: '/home/alex/Work/TestPython/dsh-search-corpus/dsh-lucivy/tmp/stub/corpus-stub.md',
-      heading: 'DSH Stub Corpus',
-      start_line: 1,
-      end_line: 1,
-      snippet: '# DSH Stub Corpus',
-    }]
-  }
+function rawSnippet(start_line, end_line) {
+  return rawLines.slice(start_line - 1, end_line).join('\n')
 }
 
 // ===========================================================================
 // 2. Minimal ToolRunContext for direct tool invocation
-//
-// The tool body only reads `exec.signal`. A standalone test can supply a
-// minimal context; the real DSH executor fills in callId, token, agent, etc.
 // ===========================================================================
 
 function mockExec(query) {
@@ -69,50 +51,37 @@ function mockExec(query) {
 }
 
 // ===========================================================================
-// 3. Unit-level: call createSearchCorpusTool directly
+// 3. Unit-level: createSearchCorpusTool directly
 // ===========================================================================
 
-async function unitLevelTest() {
-  console.log('=== Unit-level test: createSearchCorpusTool directly ===')
-
-  const engine = new MockSearchEngine()
-  const tool = createSearchCorpusTool(engine, {
-    name: 'search_corpus',
-    description: 'Search the documentation corpus',
-  })
-
-  // Call execute() directly — this is what the DSH executor would do.
-  const result = await tool.execute({ query: 'stub corpus' }, mockExec('stub corpus'))
-
-  console.log('Tool name:', tool.name)
-  console.log('Result:', JSON.stringify(result, null, 2))
-  console.log('Unit-level test: PASSED\n')
-}
-
 // ===========================================================================
-// 4. End-to-end: Cordis plugin chain
+// 4. End-to-end: real Cordis plugin chain
+//
+// Mirrors production mounting order:
+//   dsh-search (registry service) -> dsh-search-manager (binds ctx)
+//   -> dsh-search-webui (subscribes to factory registrations, provides ready)
+//   -> dsh-lucivy (registers its factory; webui handler calls register_tool)
 // ===========================================================================
 
 async function endToEndTest() {
   console.log('=== End-to-end test: Cordis plugin chain ===')
 
-  // Create a root Cordis context (the same mechanism DSH uses at runtime).
   const ctx = new Context()
 
-  // --- Provide the `tools` and `systemPrompt` services that
-  //     dsh-search-manager declares in `inject: ['tools', 'systemPrompt', ...]` ---
-  //
-  // In production these come from @deepseek-ai/dsh-tools and
-  // @deepseek-ai/dsh-system-prompt. For a standalone test we install minimal
-  // stand-ins so the plugin's apply() can be called directly.
+  // dsh-search plugin role: provide SearchEngineRegistry as 'search-engine-registry'.
+  // new SearchEngineRegistry(ctx) calls ctx.reflect.provide('search-engine-registry', ...);
+  // we also expose it as a plain property because dsh-lucivy.apply() reads
+  // ctx['search-engine-registry'] directly.
+  const registry = new SearchEngineRegistry(ctx)
+  ctx['search-engine-registry'] = registry
 
-  const systemPrompt = {
-    section(_config) {
-      // No-op for the test; production adds a system-prompt section.
-    },
-  }
-
+  // dsh-search-manager plugin role: injects ['tools', 'systemPrompt', 'search-engine-registry'].
+  // Its apply() only binds the context and signals 'dsh-search-manager-ready';
+  // tool registration is delegated to register_tool() (webui-driven).
   const registeredTools = new Map()
+  const systemPrompt = {
+    section: () => () => {}, // no-op disposer; the test never unregisters
+  }
   const tools = {
     register(definition) {
       registeredTools.set(definition.name, definition)
@@ -120,53 +89,79 @@ async function endToEndTest() {
     },
   }
 
-  // --- Step 1: Create and provide the SearchEngineRegistry service ---
-  // This is what `dsh-search`'s `apply()` does (plugin id `dsh-search-registry`).
-  // `new SearchEngineRegistry(ctx)` calls `super(ctx, 'search-engine-registry')`,
-  // which registers via `ctx.reflect.provide(...)`. In a standalone test we
-  // also expose it as a plain property so the manager can read it.
-  const registry = new SearchEngineRegistry(ctx)
-  ctx['search-engine-registry'] = registry
-
-  // --- Step 2: Register the Lucivy factory ---
-  // This is what `dsh-lucivy`'s `apply()` does (plugin id `dsh-lucivy`).
-  // Use the real LucivySearchService so the test is truly end-to-end.
-  const { LucivySearchService } = await import('../dsh-lucivy/lib/lucivy-search-service.js')
-  const lucivyFactory = {
-    search_engine_id: 'lucivy',
-    name: 'Lucivy',
-    description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
-    create: (_ctx) => new LucivySearchService(_ctx),
-  }
-  registry.register(lucivyFactory)
-
-  // --- Step 3: Call dsh-search-manager's apply() ---
-  // This is what `dsh-search-manager`'s `apply()` does (plugin id
-  // `dsh-search-manager`). It injects `tools`, `systemPrompt`,
-  // `search-engine-registry` and registers `search_corpus` via
-  // `ctx.tools.register()`.
-  const { apply: applySearchManager } = await import('../dsh-search-manager/lib/index.js')
-
   const managerCtx = Object.create(ctx)
   managerCtx.tools = tools
   managerCtx.systemPrompt = systemPrompt
   managerCtx['search-engine-registry'] = registry
 
-  applySearchManager(managerCtx)
+  applySearchManager(managerCtx) // binds pluginCtx (write-once)
 
-  // --- Step 4: Retrieve the registered tool ---
+  // dsh-search-webui role: per-tool settings; the "register tool" toggle for
+  // search_corpus is on, wired to the 'lucivy' engine.
+  const toolSettings = [{
+    tool_name: 'search_corpus',
+    tool_description: 'Search the documentation corpus',
+    tool_system_prompt_section: 'Use search_corpus to locate relevant sections.',
+    tool_system_prompt_section_order: 3000,
+    search_engine_id: 'lucivy',
+    path_to_corpus: 'dsh-lucivy/tmp/stub/corpus-stub.md',
+    registrationToggle: true,
+    registrationDiagnostic: '',
+  }]
+
+  // Mirror dsh-search-webui: subscribe to factory registrations, then signal
+  // 'dsh-search-webui-ready'. Providers (dsh-lucivy) are gated on this service,
+  // so no factory can register before this handler is set.
+  registry.setOnSearchEngineRegistrationHandler((factory) => {
+    for (const tool of toolSettings) {
+      if (!tool.registrationToggle) continue
+      if (tool.search_engine_id !== factory.search_engine_id) continue
+      const diagnostic = register_tool(tool) // pluginCtx bound by applySearchManager above
+      console.log('Webui handler registration diagnostic:', diagnostic)
+    }
+  })
+
+  // Readiness gate dsh-lucivy is injected on.
+  ctx.reflect.provide('dsh-search-webui-ready', true)
+
+  // dsh-lucivy plugin role: register the 'lucivy' SearchEngineFactory.
+  // The registration handler above fires synchronously and registers search_corpus.
+  applyLucivy(ctx)
+
   const toolDef = registeredTools.get('search_corpus')
-  if (!toolDef) {
-    throw new Error('search_corpus tool was not registered')
+  assert.ok(toolDef, 'search_corpus tool was not registered')
+  assert.strictEqual(toolDef.name, 'search_corpus')
+  console.log('Tool registered:', toolDef.name)
+
+  // --- Invoke the registered tool exactly as the DSH executor would ---
+  const result = await toolDef.execute({ query: 'corpus' }, mockExec('corpus'))
+
+  assert.ok(Array.isArray(result) && result.length > 0, 'expected at least one hit')
+
+  const seen = new Set()
+  for (const hit of result) {
+    assert.strictEqual(typeof hit.path, 'string')
+    assert.strictEqual(typeof hit.heading, 'string')
+    assert.ok(Number.isInteger(hit.start_line) && hit.start_line >= 1)
+    assert.ok(Number.isInteger(hit.end_line) && hit.end_line >= hit.start_line)
+    assert.strictEqual(typeof hit.snippet, 'string')
+    // Snippet MUST be a verbatim substring of raw[start_line..end_line].
+    assert.strictEqual(hit.snippet, rawSnippet(hit.start_line, hit.end_line))
+    const key = `${hit.path}|${hit.heading}`
+    assert.ok(!seen.has(key), `duplicate (path, heading): ${key}`)
+    seen.add(key)
   }
 
-  console.log('Tool registered:', toolDef.name)
-  console.log('Tool description present:', typeof toolDef.description === 'string')
+  // First hit is the H1 of the stub corpus (single-line hit at line 1).
+  assert.strictEqual(result[0].path, STUB_PATH)
+  assert.strictEqual(result[0].heading, 'DSH Stub Corpus')
+  assert.strictEqual(result[0].start_line, 1)
+  assert.strictEqual(result[0].end_line, 1)
 
-  // --- Step 5: Call tool.execute() directly, as an agent's call would ---
-  const result = await toolDef.execute(
-    { query: 'corpus stub' },
-    mockExec('corpus stub'),
+  // Empty query must be rejected by the engine, propagated through execute().
+  await assert.rejects(
+    () => toolDef.execute({ query: '   ' }, mockExec('   ')),
+    /non-empty/
   )
 
   console.log('Tool result:', JSON.stringify(result, null, 2))
@@ -174,11 +169,10 @@ async function endToEndTest() {
 }
 
 // ===========================================================================
-// 5. Run both
+// 5. Run
 // ===========================================================================
 
 async function main() {
-  await unitLevelTest()
   await endToEndTest()
   console.log('All tests passed.')
 }

@@ -2,7 +2,7 @@
 
 DSH Cordis bundle providing full-text search over a local text corpus.
 
-## The path to Deepseek Harness documentation:
+## The path to Deepseek Harness (DSH) documentation:
 ```path
 ~\.nvm\versions\node\v24.22.2\lib\node_modules\@deepseek-ai\dsh\docs\
 ``` 
