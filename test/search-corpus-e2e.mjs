@@ -17,8 +17,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import { SearchEngineRegistry } from '../dsh-search/lib/index.js'
-import { apply as applySearchManager, register_tool } from '../dsh-search-manager/lib/index.js'
+import { apply as applySearchManager } from '../dsh-search-manager/lib/index.js'
 import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
+import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
 
 // Stub corpus path, resolved the same way LucivySearchEngine resolves it
 // (relative to dsh-lucivy/lib/lucivy-search-engine.js).
@@ -109,23 +110,20 @@ async function endToEndTest() {
     registrationDiagnostic: '',
   }]
 
-  // Mirror dsh-search-webui: subscribe to factory registrations, then signal
-  // 'dsh-search-webui-ready'. Providers (dsh-lucivy) are gated on this service,
-  // so no factory can register before this handler is set.
-  registry.setOnSearchEngineRegistrationHandler((factory) => {
-    for (const tool of toolSettings) {
-      if (!tool.registrationToggle) continue
-      if (tool.search_engine_id !== factory.search_engine_id) continue
-      const diagnostic = register_tool(tool) // pluginCtx bound by applySearchManager above
-      console.log('Webui handler registration diagnostic:', diagnostic)
-    }
-  })
-
-  // Readiness gate dsh-lucivy is injected on.
-  ctx.reflect.provide('dsh-search-webui-ready', true)
+  // dsh-search-webui role: per-tool settings; the "register tool" toggle for
+  // search_corpus is on, wired to the 'lucivy' engine. Subscribes to factory
+  // registrations and signals 'dsh-search-webui-ready' so dsh-lucivy (gated on
+  // that service) cannot register its factory before the handler is set.
+  const config = {
+    tools: {
+      get: () => toolSettings,
+    },
+  }
+  applyWebui(ctx, config)
 
   // dsh-lucivy plugin role: register the 'lucivy' SearchEngineFactory.
-  // The registration handler above fires synchronously and registers search_corpus.
+  // The webui registration handler above fires synchronously and registers
+  // search_corpus via register_tool().
   applyLucivy(ctx)
 
   const toolDef = registeredTools.get('search_corpus')

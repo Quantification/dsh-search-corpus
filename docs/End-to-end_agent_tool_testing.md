@@ -66,22 +66,29 @@ The runnable version of this unit test lives in `test/search-corpus-unit.mjs`.
 
 The `search_corpus` tool is registered by Cordis plugin `dsh-search-manager` (`inject: ['tools', 'systemPrompt', 'search-engine-registry']`). It delegates to a `SearchEngine` obtained from the `SearchEngineRegistry` Cordis service, which is populated by provider `dsh-lucivy` registering its `SearchEngineFactory`.
 
-**Important:** after the refactor, `dsh-search-manager`'s `apply()` no longer registers `search_corpus` directly. It only binds the Cordis context (write-once) and signals `dsh-search-manager-ready`. Tool registration is driven on-demand by the WebUI "register tool" toggle via `register_tool()`, invoked from `dsh-search-webui`'s factory-registration handler.
+**Important:** `dsh-search-manager`'s `apply()` binds the Cordis context (write-once) and signals `dsh-search-manager-ready`. Tool registration is driven on-demand by the WebUI "register tool" toggle via `register_tool()`, invoked from `dsh-search-webui`'s factory-registration handler.
 
 The end-to-end test mirrors the real plugin chain in dependency order:
 
 1. Create a root Cordis `Context`.
 2. Provide `SearchEngineRegistry` (what `dsh-search`'s `apply()` does via `new SearchEngineRegistry(ctx)`).
 3. Call `dsh-search-manager`'s `apply()` with minimal `tools`/`systemPrompt` stand-ins (binds context, signals ready).
-4. Mirror `dsh-search-webui`: `registry.setOnSearchEngineRegistrationHandler(...)` → for each tool setting with `registrationToggle === true` and matching `search_engine_id`, call `register_tool(tool)`; then `ctx.reflect.provide('dsh-search-webui-ready', true)`.
-5. Call `dsh-lucivy`'s `apply(ctx)` → registers the `lucivy` `SearchEngineFactory` → the webui handler fires synchronously → `search_corpus` gets registered end-to-end.
+4. Call `dsh-search-webui`'s `apply(ctx, config)` with a minimal config whose
+   `tools.get()` returns the tool settings array (the "register tool" toggle for
+   `search_corpus` is on, wired to `'lucivy'`). This subscribes to factory
+   registrations and signals `dsh-search-webui-ready`; dsh-lucivy is gated on
+   that service, so no factory can register before the handler is set.
+5. Call `dsh-lucivy`'s `apply(ctx)` → registers the `lucivy` `SearchEngineFactory`
+   → the webui registration handler fires synchronously → `register_tool` is
+   invoked → `search_corpus` gets registered end-to-end.
 6. Retrieve the registered `search_corpus` tool and call `tool.execute()` directly.
 
 ```ts
 import { Context } from '@deepseek-ai/cordis'
 import { SearchEngine, SearchEngineRegistry } from '../dsh-search/lib/index.js'
-import { apply as applySearchManager, register_tool } from '../dsh-search-manager/lib/index.js'
+import { apply as applySearchManager } from '../dsh-search-manager/lib/index.js'
 import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
+import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
 
 const ctx = new Context()
 
@@ -104,8 +111,8 @@ managerCtx.systemPrompt = systemPrompt
 managerCtx['search-engine-registry'] = registry
 applySearchManager(managerCtx)
 
-// Step 3: Mirror dsh-search-webui — subscribe to factory registrations, then
-// signal readiness (dsh-lucivy is gated on 'dsh-search-webui-ready').
+// Step 3: Call dsh-search-webui's apply — subscribes to factory registrations
+// and signals 'dsh-search-webui-ready' (dsh-lucivy is gated on that service).
 const toolSettings = [{
   tool_name: 'search_corpus',
   tool_description: 'Search the documentation corpus',
@@ -116,17 +123,12 @@ const toolSettings = [{
   registrationToggle: true,
   registrationDiagnostic: '',
 }]
-registry.setOnSearchEngineRegistrationHandler((factory) => {
-  for (const tool of toolSettings) {
-    if (!tool.registrationToggle) continue
-    if (tool.search_engine_id !== factory.search_engine_id) continue
-    register_tool(tool)
-  }
-})
-ctx.reflect.provide('dsh-search-webui-ready', true)
+const config = { tools: { get: () => toolSettings } }
+applyWebui(ctx, config)
 
 // Step 4: Register provider factory (dsh-lucivy plugin role) — triggers the
-// handler above synchronously, which registers search_corpus.
+// webui registration handler synchronously, which calls register_tool and
+// registers search_corpus.
 applyLucivy(ctx)
 
 // Step 5: Retrieve and invoke the tool as an agent would.
