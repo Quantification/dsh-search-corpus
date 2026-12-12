@@ -29,6 +29,9 @@ The engine plugin's implementation of {@link SearchEngine.search} MUST satisfy:
   and YAML frontmatter), or `""` when none exists.
 - No matches => return `[]`, not an error. Fatal failure => throw; the
   consumer maps the throw into a tool error.
+- Invalid queries (empty or whitespace-only after trimming) MUST throw;
+  the consumer maps the throw into a `ToolArgsError` (INVALID_ARGS).
+  This is distinct from "no matches", which returns `[]`.
 - Default result cap: `limit = 20`. Ties SHOULD be broken deterministically
   (e.g. by `path`, then `start_line`) so repeated queries return stable order.
 

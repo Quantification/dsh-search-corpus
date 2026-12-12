@@ -11,6 +11,7 @@ Fixtures describing `start_line`/`end_line` semantics for the search corpus cont
 - same-file multi-section matches
 - `(path, heading)` dedupe
 - empty result
+- empty query => `ToolArgsError` (INVALID_ARGS)
 - `read` round-trip
 - stale index after corpus edits
 
