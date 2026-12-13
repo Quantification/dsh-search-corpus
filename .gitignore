@@ -40,3 +40,4 @@ __pycache__/
 .mypy_cache/
 .coverage
 dump-dsh-config.yml
+dsh-lucivy/tmp/stub/

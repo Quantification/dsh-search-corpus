@@ -37,7 +37,7 @@
   },
   "scripts": {
     "build": "tsc -b tsconfig.json",
-    "test": "exit 0"
+    "test": "tsx tests/search-contract.test.mjs"
   },
   "license": "MIT"
 }

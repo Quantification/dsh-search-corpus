@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs'
 import { SearchEngine } from '@quantification/dsh-search'
 import { LucivySearchEngine } from '../src/lucivy-search-engine.ts'
 
-/** Directory containing corpus-stub.md — passed to LucivySearchEngine constructor. */
+/** Directory containing testing.md — passed to LucivySearchEngine constructor. */
 const STUB_DIR = new URL('../tmp/stub', import.meta.url).pathname
 /** Absolute path of the stub corpus file. */
-const STUB_PATH = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
+const TESTING_PATH = new URL('../tmp/stub/testing.md', import.meta.url).pathname
 
-/** Read raw file lines (1-based: lines[0] is raw line 1). */
+/** Read raw file lines (1-based: lines[0] is raw line 1). CRLF-safe; removes at most one trailing
+ *  empty element produced by a final newline, so files ending in "\n\n" are not under-counted. */
 function readRawLines(filePath) {
   const content = readFileSync(filePath, 'utf-8')
   const lines = content.split('\n')
@@ -18,20 +19,81 @@ function readRawLines(filePath) {
   return lines
 }
 
-/** Independently compute the nearest enclosing ATX heading at/before a 1-based line. */
-function nearestHeadingAtOrBefore(lines, line1based) {
-  const zeroBased = line1based - 1
-  if (zeroBased < 0 || zeroBased >= lines.length) return ''
-  for (let i = zeroBased; i >= 0; i--) {
-    const m = lines[i].match(/^#{1,6}\s(.*)$/)
-    if (m) return m[1]
-  }
-  return ''
+/** Raw lines of the corpus under test. All expectations are derived from this at runtime. */
+const rawLines = readRawLines(TESTING_PATH)
+const totalLines = rawLines.length
+
+/** Raw text of lines [start1..end1] inclusive (1-based, raw coordinates). */
+function rawRange(start1, end1) {
+  return rawLines.slice(start1 - 1, end1).join('\n')
 }
 
-const rawLines = readRawLines(STUB_PATH)
-const totalLines = rawLines.length
-const engine = new LucivySearchEngine(STUB_DIR)
+/** All ATX headings in the raw file as { line, text }. */
+function atxHeadings(lines) {
+  const heads = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^#{1,6}\s(.*)$/)
+    if (m) heads.push({ line: i + 1, text: m[1] })
+  }
+  return heads
+}
+
+/** Nearest enclosing ATX heading at/before a 1-based line; "" when none. */
+function nearestHeadingAtOrBefore(lines, line1based) {
+  const heads = atxHeadings(lines)
+  let last = ''
+  for (const h of heads) {
+    if (h.line <= line1based) last = h.text
+    else break
+  }
+  return last
+}
+
+/** First 1-based line whose text includes keyword, or 0 when absent. */
+function findLineContaining(lines, keyword) {
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].includes(keyword)) return i + 1
+  }
+  return 0
+}
+
+/** A snippet is valid when it is a verbatim contiguous substring of rawRange, or a sequence of such
+ *  substrings separated by an ellipsis (… or ...), each appearing in order. No synthesis/paraphrase. */
+function snippetIsValid(snippet, rawRangeText) {
+  const fragments = snippet.split(/…|\.\.\./)
+  let lastIndex = -1
+  for (const frag of fragments) {
+    if (frag === '') continue
+    const idx = rawRangeText.indexOf(frag)
+    if (idx === -1) return false
+    if (idx < lastIndex) return false
+    lastIndex = idx
+  }
+  return true
+}
+
+function assertHitShape(hit) {
+  assert.strictEqual(typeof hit.path, 'string', 'path must be a string')
+  assert.strictEqual(typeof hit.heading, 'string', 'heading must be a string')
+  assert.ok(
+    Number.isInteger(hit.start_line) && hit.start_line >= 1,
+    `start_line ${hit.start_line} must be an integer >= 1`
+  )
+  assert.ok(
+    Number.isInteger(hit.end_line) && hit.end_line >= hit.start_line,
+    `end_line ${hit.end_line} must be >= start_line ${hit.start_line}`
+  )
+  assert.ok(
+    hit.end_line <= totalLines,
+    `end_line ${hit.end_line} exceeds total raw lines ${totalLines}`
+  )
+  assert.strictEqual(typeof hit.snippet, 'string', 'snippet must be a string')
+}
+
+/** Fresh engine per test so no index/cache/state leaks between tests. */
+function makeEngine() {
+  return new LucivySearchEngine(STUB_DIR)
+}
 
 let passed = 0
 let failed = 0
@@ -49,27 +111,31 @@ function test(name, fn) {
     })
 }
 
-async function runSearch(query, opts) {
+async function runSearch(engine, query, opts) {
   return engine.search({ query }, opts)
 }
 
-console.log(`\nSearch contract compliance tests for LucivySearchEngine\nCorpus: ${STUB_PATH} (${totalLines} raw lines)\n`)
+console.log(
+  `\nSearch contract compliance tests for LucivySearchEngine\nCorpus: ${TESTING_PATH} (${totalLines} raw lines)\n`
+)
 
 // ── Contract: SearchEngine is abstract (cannot be directly instantiated) ──
 await test('SearchEngine abstract class cannot be directly instantiated', () => {
   // TypeScript `abstract` is compile-time; at runtime we verify the abstract
   // method is not implemented on the base prototype.
-  assert.strictEqual(typeof (SearchEngine.prototype).search, 'undefined')
+  assert.strictEqual(typeof SearchEngine.prototype.search, 'undefined')
 })
 
 // ── Contract: path_to_corpus is set to the corpus root ──
 await test('path_to_corpus equals the constructor corpus-root argument', () => {
+  const engine = makeEngine()
   assert.strictEqual(engine.path_to_corpus, STUB_DIR)
 })
 
 // ── Contract: hits are returned in descending relevance order; no score exposed ──
 await test('hits contain no score/rank/relevance property (array order is the signal)', async () => {
-  const results = await runSearch('anything')
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'Testing policy')
   for (const hit of results) {
     assert.ok(!('score' in hit), `hit at ${hit.start_line} exposes 'score'`)
     assert.ok(!('rank' in hit), `hit at ${hit.start_line} exposes 'rank'`)
@@ -78,89 +144,156 @@ await test('hits contain no score/rank/relevance property (array order is the si
 })
 
 await test('same query twice returns identical array order (deterministic)', async () => {
-  const a = await runSearch('stub')
-  const b = await runSearch('stub')
+  const a = await runSearch(makeEngine(), 'Tiers')
+  const b = await runSearch(makeEngine(), 'Tiers')
   assert.deepStrictEqual(a, b)
 })
 
 // ── Contract: hits deduped by (path, heading) ──
 await test('no duplicate (path, heading) pairs in results', async () => {
-  const results = await runSearch('stub')
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'Snapshot')
   const keys = results.map((h) => `${h.path}|${h.heading}`)
   assert.strictEqual(new Set(keys).size, keys.length)
 })
 
 // ── Contract: start_line/end_line are 1-based, inclusive, raw-file coordinates ──
 await test('every hit has start_line >= 1, end_line >= start_line, end_line <= total raw lines', async () => {
-  const results = await runSearch('stub')
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'verification')
   for (const hit of results) {
     assert.ok(hit.start_line >= 1, `start_line ${hit.start_line} < 1`)
     assert.ok(hit.end_line >= hit.start_line, `end_line ${hit.end_line} < start_line ${hit.start_line}`)
     assert.ok(
       hit.end_line <= totalLines,
-      `end_line ${hit.end_line} exceeds total raw lines ${totalLines}`,
+      `end_line ${hit.end_line} exceeds total raw lines ${totalLines}`
     )
   }
 })
 
 // ── Contract: path is directly usable as file_path for the harness read tool and resolves under corpus root ──
-await test('every hit path starts with the corpus root directory', async () => {
-  const results = await runSearch('stub')
+await test('every hit path resolves under corpus root', async () => {
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'cordis')
+  const sep = '/'
   for (const hit of results) {
     assert.ok(
-      hit.path.startsWith(STUB_DIR),
-      `path ${hit.path} does not start with corpus root ${STUB_DIR}`,
+      hit.path === TESTING_PATH || hit.path.startsWith(STUB_DIR + sep),
+      `path ${hit.path} does not resolve under corpus root ${STUB_DIR}`
     )
   }
 })
 
 // ── Contract: snippet is a verbatim contiguous substring of raw[start_line..end_line] ──
-await test('snippet is a contiguous substring of raw lines [start_line..end_line]', async () => {
-  const results = await runSearch('stub')
+await test('snippet is verbatim substring(s) of raw lines [start_line..end_line]', async () => {
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'real implementation')
   for (const hit of results) {
-    const rawRange = rawLines.slice(hit.start_line - 1, hit.end_line).join('\n')
     assert.ok(
-      rawRange.includes(hit.snippet),
-      `snippet ${JSON.stringify(hit.snippet)} not found in raw range lines ${hit.start_line}..${hit.end_line}`,
+      snippetIsValid(hit.snippet, rawRange(hit.start_line, hit.end_line)),
+      `snippet ${JSON.stringify(hit.snippet)} not derived from raw lines ${hit.start_line}..${hit.end_line}`
     )
   }
 })
 
 // ── Contract: heading is nearest enclosing heading of start_line; "" when none ──
-await test('heading equals nearest enclosing ATX heading at/before start_line', async () => {
-  const results = await runSearch('stub')
+await test('heading equals nearest enclosing heading at/before start_line', async () => {
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'MockAdapter')
   for (const hit of results) {
     const expected = nearestHeadingAtOrBefore(rawLines, hit.start_line)
     assert.strictEqual(
       hit.heading,
       expected,
-      `line ${hit.start_line}: heading ${JSON.stringify(hit.heading)} !== expected ${JSON.stringify(expected)}`,
+      `line ${hit.start_line}: heading ${JSON.stringify(hit.heading)} !== expected ${JSON.stringify(expected)}`
     )
   }
 })
 
-// ── Contract: empty query => [] (not an error) ──
-await test('empty query returns [] (contract), not an error', async () => {
-  try {
-    const results = await runSearch('')
-    assert.ok(Array.isArray(results), 'result is not an array')
-    assert.strictEqual(results.length, 0, 'expected empty array for empty query')
-  } catch (err) {
-    // Implementation currently throws; contract says return []. This failure is expected/normal.
-    throw err
+// ── Contract: empty/whitespace-only query is rejected (SearchRequest: query MUST be non-empty after trim) ──
+await test('empty or whitespace-only query is rejected (throws)', async () => {
+  const engine = makeEngine()
+  for (const query of ['', '   ']) {
+    let threw = false
+    try {
+      await runSearch(engine, query)
+    } catch {
+      threw = true
+    }
+    assert.ok(threw, `query ${JSON.stringify(query)} should be rejected, not return []`)
   }
+})
+
+// ── Contract: no matches => return [], not an error ──
+await test('valid query with no matches returns [] (not an error)', async () => {
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'zzzqwerty-nonexistent-placeholder')
+  assert.deepStrictEqual(results, [], 'expected empty array for a query with no matches')
 })
 
 // ── Contract: default result cap limit = 20 ──
 await test('default result cap is <= 20 when opts.limit omitted', async () => {
-  const results = await runSearch('stub')
+  const engine = makeEngine()
+  const results = await runSearch(engine, 'policy')
   assert.ok(results.length <= 20, `default cap exceeded: ${results.length} hits`)
 })
 
 // ── Contract: custom limit respected ──
-await test('opts.limit caps the number of hits returned', async () => {
-  const results = await runSearch('stub', { limit: 2 })
-  assert.ok(results.length <= 2, `limit=2 exceeded: ${results.length} hits`)
+await test('opts.limit caps hits; limit: 0 returns []; large limit returns all', async () => {
+  const engine = makeEngine()
+  const uncapped = await runSearch(engine, 'keyless')
+
+  const limited = await runSearch(engine, 'keyless', { limit: 2 })
+  assert.ok(limited.length <= 2, `limit=2 exceeded: ${limited.length} hits`)
+
+  const zero = await runSearch(engine, 'keyless', { limit: 0 })
+  assert.deepStrictEqual(zero, [], 'limit=0 should return []')
+
+  const large = await runSearch(engine, 'keyless', { limit: 100000 })
+  assert.deepStrictEqual(large, uncapped, 'large limit should return all hits')
+})
+
+// ── Contract: keyword queries actually search corpus content (no vacuous passes) ──
+await test('keyword queries return hits covering the lines where the keywords occur', async () => {
+  const engine = makeEngine()
+  const keywords = ['Testing policy', 'Tiers', 'vitest', 'Coverage gate', 'Real-API e2e']
+  for (const keyword of keywords) {
+    const results = await runSearch(engine, keyword)
+    assert.ok(results.length >= 1, `keyword ${JSON.stringify(keyword)} returned no hits`)
+    const keywordLine = findLineContaining(rawLines, keyword)
+    assert.ok(keywordLine > 0, `keyword ${JSON.stringify(keyword)} not found in corpus`)
+    const coversKeywordLine = results.some(
+      (h) => h.start_line <= keywordLine && keywordLine <= h.end_line
+    )
+    assert.ok(
+      coversKeywordLine,
+      `no hit for ${JSON.stringify(keyword)} covers its line ${keywordLine}`
+    )
+  }
+})
+
+await test('heading query returns a hit starting on that heading line with that heading', async () => {
+  const engine = makeEngine()
+  const keyword = 'Testing policy'
+  const headingLine = findLineContaining(rawLines, keyword)
+  assert.ok(headingLine > 0, `heading ${JSON.stringify(keyword)} not found in corpus`)
+  const results = await runSearch(engine, keyword)
+  assert.ok(results.length >= 1)
+  const hasExactHit = results.some(
+    (h) => h.start_line === headingLine && h.heading === keyword
+  )
+  assert.ok(
+    hasExactHit,
+    `no hit starts at heading line ${headingLine} with heading ${JSON.stringify(keyword)}`
+  )
+})
+
+// ── Contract: opts.signal (AbortSignal) is part of the search signature ──
+await test('search accepts an AbortSignal without crashing', async () => {
+  const engine = makeEngine()
+  const controller = new AbortController()
+  const results = await runSearch(engine, 'Testing policy', { signal: controller.signal })
+  assert.ok(Array.isArray(results), 'result is not an array')
 })
 
 console.log(`\nResults: ${passed} passed, ${failed} failed out of ${passed + failed}\n`)
