@@ -137,9 +137,9 @@ export class SearchEngineRegistry extends Service {
   }
 
   /** Returns all registered SearchEngine factories, in registration order. */
-  getFactories(): SearchEngineFactory[] {
+/*   getFactories(): SearchEngineFactory[] {
     return [...this.factories.values()]
-  }
+  } */
 
   /** Look up a factory by stable id and instantiate a SearchEngine. */
   getEngine(search_engine_id: string, path_to_corpus: string): SearchEngine {
