@@ -136,11 +136,6 @@ export class SearchEngineRegistry extends Service {
     this.onRegistrationHandler = handler
   }
 
-  /** Returns all registered SearchEngine factories, in registration order. */
-/*   getFactories(): SearchEngineFactory[] {
-    return [...this.factories.values()]
-  } */
-
   /** Look up a factory by stable id and instantiate a SearchEngine. */
   getEngine(search_engine_id: string, path_to_corpus: string): SearchEngine {
     const factory = this.factories.get(search_engine_id)
