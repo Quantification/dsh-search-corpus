@@ -215,4 +215,15 @@ export abstract class SearchEngine {
     input: SearchRequest,
     opts: { limit?: number; signal: AbortSignal },
   ): Promise<SearchResult>;
+
+  /**
+   * Build (or rebuild) the search index for `path_to_corpus`.
+   *
+   * @returns On success: `created ${creation_datetime} ${search_engine} index for ${path/to/corpus}`,
+   *          where `creation_datetime` is the index creation timestamp, `search_engine` is the
+   *          provider's stable id, and `path/to/corpus` is `this.path_to_corpus`.
+   *          On failure: the error message as a string. The method returns a string in both
+   *          cases and does not throw for index-build failures.
+   */
+  abstract build_index(): string;
 }

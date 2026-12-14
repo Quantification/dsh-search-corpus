@@ -21,6 +21,10 @@ import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinition
 class MockSearchEngine extends SearchEngine {
   path_to_corpus = '/mock/corpus'
 
+  build_index() {
+    return ""
+  }
+
   async search(input) {
     if (typeof input.query !== 'string' || input.query.trim() === '') {
       throw new Error('query must be non-empty')

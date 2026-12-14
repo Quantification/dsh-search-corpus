@@ -127,4 +127,9 @@ export class LucivySearchEngine extends SearchEngine {
   close(): void {
     this.index.close()
   }
+
+  /** @inheritdoc */
+  build_index(): string {
+    return ""
+  }
 }
