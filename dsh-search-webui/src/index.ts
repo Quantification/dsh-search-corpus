@@ -64,6 +64,45 @@ interface SettingsService {
   mutate(ns: string, ops: readonly { op: string; path: readonly string[]; value: unknown }[], expectedRevision?: number): Promise<void>
 }
 
+/** The result of diffing a `ToolSetting` array for a change on a given toggle field. */
+interface ToggleChange {
+  /** Index of the changed row in the `tools` array. */
+  index: number
+  /** The current tool row after the change. */
+  tool: ToolSetting
+  /** Name of the toggle field that changed (e.g. `'registrationToggle'`). */
+  toggle_name: string
+}
+
+/**
+ * Diffs two `ToolSetting` arrays and reports every row where the named toggle
+ * field changed value. Side-effect free: callers own registration and any
+ * settings writes.
+ *
+ * `previous[i]?.[toggle_name]` is compared with `current[i]?.[toggle_name]`;
+ * rows that appear or disappear (`current[i]` missing) are not reported,
+ * since there is no current tool row to act on.
+ */
+function onToggleChange(
+  previous: readonly ToolSetting[],
+  current: readonly ToolSetting[],
+  toggle_name: string,
+): ToggleChange[] {
+  const changes: ToggleChange[] = []
+  const maxLen = Math.max(current.length, previous.length)
+  for (let i = 0; i < maxLen; i++) {
+    const prevToggle = previous[i]?.[toggle_name as keyof ToolSetting]
+    const currToggle = current[i]?.[toggle_name as keyof ToolSetting]
+    if (prevToggle === currToggle) continue
+
+    const tool = current[i]
+    if (!tool) continue
+
+    changes.push({ index: i, tool, toggle_name })
+  }
+  return changes
+}
+
 /** Host half: owns configuration and the per-tool "register tool" toggle.
  *
  * The toggle lives on each tool row (`tools[i].registrationToggle`) inside
@@ -118,18 +157,15 @@ export function apply(ctx: Context, config: Config): void {
     const current = config.tools.get()
     const previous = previousTools
 
-    // Find which registrationToggle changed, then register/unregister that tool.
-    const maxLen = Math.max(current.length, previous.length)
-    for (let i = 0; i < maxLen; i++) {
-      const prevToggle = previous[i]?.registrationToggle
-      const currToggle = current[i]?.registrationToggle
-      if (prevToggle === currToggle) continue
-
-      const tool = current[i]
-      if (!tool) continue
+    for (const { index, tool, toggle_name } of onToggleChange(
+      previous,
+      current,
+      'registrationToggle',
+    )) {
+      const toggleOn = Boolean(tool[toggle_name as keyof ToolSetting])
 
       let result: string
-      if (currToggle) {
+      if (toggleOn) {
         result = register_tool(tool)
       } else {
         result = unregister_tool(tool.tool_name)
@@ -137,7 +173,7 @@ export function apply(ctx: Context, config: Config): void {
 
       if (settings) {
         void settings.mutate('dsh-search-webui', [
-          { op: 'set', path: ['tools', String(i), 'registrationDiagnostic'], value: result },
+          { op: 'set', path: ['tools', String(index), 'registrationDiagnostic'], value: result },
         ]).catch((error: unknown) => {
           ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
         })
