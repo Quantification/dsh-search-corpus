@@ -108,6 +108,8 @@ async function endToEndTest() {
     path_to_corpus: 'dsh-lucivy/tmp/stub/corpus-stub.md',
     registrationToggle: true,
     registrationDiagnostic: '',
+    indexToggle: false,
+    indexDiagnostic: 'absent',
   }]
 
   // dsh-search-webui role: per-tool settings; the "register tool" toggle for

@@ -86,6 +86,10 @@ export interface ToolSetting {
   registrationToggle: boolean
   /** Last registration diagnostic string for this tool. */
   registrationDiagnostic: string
+  /** Whether the search index for this tool's corpus exists. */
+  indexToggle: boolean
+  /** Human-readable index status; when index exists, must contain "created ${creation_datetime}". */
+  indexDiagnostic: string
 }
 
 /**

@@ -31,6 +31,10 @@ const toolSettingSchema = z.object({
   registrationToggle: z.boolean().default(false),
   /** Last registration diagnostic string for this tool. */
   registrationDiagnostic: z.string().default(''),
+  /** Whether the search index for this tool's corpus exists. */
+  indexToggle: z.boolean().default(false),
+  /** Human-readable index status; when index exists, must contain "created ${creation_datetime}". */
+  indexDiagnostic: z.string().default('absent'),
 })
 
 /**
