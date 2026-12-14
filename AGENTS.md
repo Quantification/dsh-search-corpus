@@ -29,6 +29,12 @@ The root package is codeless (no `main`/`types`/`peerDependencies`); its only ru
 
 The dependency arrow always points into `dsh-search`: `dsh-lucivy → dsh-search` and `dsh-search-manager → dsh-search`. `dsh-search` must never import a provider or contain ranking/indexing logic.
 
+## Package dependency conventions
+
+Host-shared built-in DSH packages (e.g. `@deepseek-ai/dsh-tools`) are declared in
+`peerDependencies`, supplied by the DSH host at runtime, and mirrored in
+`devDependencies` for local development — never in `dependencies`.
+
 ## Build and test
 
 Run from the repository root only:

@@ -1,3 +1,4 @@
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantification/dsh-search'
 import { Index } from 'lucivy'
 import { byteOffsetToLine, openOrBuildIndex, type Sidecar } from './indexing.js'
@@ -34,7 +35,7 @@ export class LucivySearchEngine extends SearchEngine {
   ): Promise<SearchResult> {
     // 1. Query validation: empty/whitespace-only throws (distinct from no matches → []).
     if (typeof input.query !== 'string' || input.query.trim() === '') {
-      throw new Error('Search query must be non-empty after trimming')
+      throw new ToolArgsError(['Search query must be non-empty after trimming'])
     }
 
     // 2. Abort pre-check.
