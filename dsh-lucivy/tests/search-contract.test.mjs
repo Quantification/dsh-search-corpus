@@ -90,10 +90,8 @@ function assertHitShape(hit) {
   assert.strictEqual(typeof hit.snippet, 'string', 'snippet must be a string')
 }
 
-/** Fresh engine per test so no index/cache/state leaks between tests. */
-function makeEngine() {
-  return new LucivySearchEngine(STUB_DIR)
-}
+/** Single engine instance shared by all tests (avoids index lock contention). */
+const engine = new LucivySearchEngine(STUB_DIR)
 
 let passed = 0
 let failed = 0
@@ -128,13 +126,13 @@ await test('SearchEngine abstract class cannot be directly instantiated', () => 
 
 // ── Contract: path_to_corpus is set to the corpus root ──
 await test('path_to_corpus equals the constructor corpus-root argument', () => {
-  const engine = makeEngine()
+  
   assert.strictEqual(engine.path_to_corpus, STUB_DIR)
 })
 
 // ── Contract: hits are returned in descending relevance order; no score exposed ──
 await test('hits contain no score/rank/relevance property (array order is the signal)', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'Testing policy')
   for (const hit of results) {
     assert.ok(!('score' in hit), `hit at ${hit.start_line} exposes 'score'`)
@@ -144,14 +142,14 @@ await test('hits contain no score/rank/relevance property (array order is the si
 })
 
 await test('same query twice returns identical array order (deterministic)', async () => {
-  const a = await runSearch(makeEngine(), 'Tiers')
-  const b = await runSearch(makeEngine(), 'Tiers')
+  const a = await runSearch(engine, 'Tiers')
+  const b = await runSearch(engine, 'Tiers')
   assert.deepStrictEqual(a, b)
 })
 
 // ── Contract: hits deduped by (path, heading) ──
 await test('no duplicate (path, heading) pairs in results', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'Snapshot')
   const keys = results.map((h) => `${h.path}|${h.heading}`)
   assert.strictEqual(new Set(keys).size, keys.length)
@@ -159,7 +157,7 @@ await test('no duplicate (path, heading) pairs in results', async () => {
 
 // ── Contract: start_line/end_line are 1-based, inclusive, raw-file coordinates ──
 await test('every hit has start_line >= 1, end_line >= start_line, end_line <= total raw lines', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'verification')
   for (const hit of results) {
     assert.ok(hit.start_line >= 1, `start_line ${hit.start_line} < 1`)
@@ -173,7 +171,7 @@ await test('every hit has start_line >= 1, end_line >= start_line, end_line <= t
 
 // ── Contract: path is directly usable as file_path for the harness read tool and resolves under corpus root ──
 await test('every hit path resolves under corpus root', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'cordis')
   const sep = '/'
   for (const hit of results) {
@@ -186,7 +184,7 @@ await test('every hit path resolves under corpus root', async () => {
 
 // ── Contract: snippet is a verbatim contiguous substring of raw[start_line..end_line] ──
 await test('snippet is verbatim substring(s) of raw lines [start_line..end_line]', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'real implementation')
   for (const hit of results) {
     assert.ok(
@@ -198,7 +196,7 @@ await test('snippet is verbatim substring(s) of raw lines [start_line..end_line]
 
 // ── Contract: heading is nearest enclosing heading of start_line; "" when none ──
 await test('heading equals nearest enclosing heading at/before start_line', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'MockAdapter')
   for (const hit of results) {
     const expected = nearestHeadingAtOrBefore(rawLines, hit.start_line)
@@ -212,7 +210,7 @@ await test('heading equals nearest enclosing heading at/before start_line', asyn
 
 // ── Contract: empty/whitespace-only query is rejected (SearchRequest: query MUST be non-empty after trim) ──
 await test('empty or whitespace-only query is rejected (throws)', async () => {
-  const engine = makeEngine()
+  
   for (const query of ['', '   ']) {
     let threw = false
     try {
@@ -226,21 +224,21 @@ await test('empty or whitespace-only query is rejected (throws)', async () => {
 
 // ── Contract: no matches => return [], not an error ──
 await test('valid query with no matches returns [] (not an error)', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'zzzqwerty-nonexistent-placeholder')
   assert.deepStrictEqual(results, [], 'expected empty array for a query with no matches')
 })
 
 // ── Contract: default result cap limit = 20 ──
 await test('default result cap is <= 20 when opts.limit omitted', async () => {
-  const engine = makeEngine()
+  
   const results = await runSearch(engine, 'policy')
   assert.ok(results.length <= 20, `default cap exceeded: ${results.length} hits`)
 })
 
 // ── Contract: custom limit respected ──
 await test('opts.limit caps hits; limit: 0 returns []; large limit returns all', async () => {
-  const engine = makeEngine()
+  
   const uncapped = await runSearch(engine, 'keyless')
 
   const limited = await runSearch(engine, 'keyless', { limit: 2 })
@@ -255,7 +253,7 @@ await test('opts.limit caps hits; limit: 0 returns []; large limit returns all',
 
 // ── Contract: keyword queries actually search corpus content (no vacuous passes) ──
 await test('keyword queries return hits covering the lines where the keywords occur', async () => {
-  const engine = makeEngine()
+  
   const keywords = ['Testing policy', 'Tiers', 'vitest', 'Coverage gate', 'Real-API e2e']
   for (const keyword of keywords) {
     const results = await runSearch(engine, keyword)
@@ -273,7 +271,7 @@ await test('keyword queries return hits covering the lines where the keywords oc
 })
 
 await test('heading query returns a hit starting on that heading line with that heading', async () => {
-  const engine = makeEngine()
+  
   const keyword = 'Testing policy'
   const headingLine = findLineContaining(rawLines, keyword)
   assert.ok(headingLine > 0, `heading ${JSON.stringify(keyword)} not found in corpus`)
@@ -290,7 +288,7 @@ await test('heading query returns a hit starting on that heading line with that 
 
 // ── Contract: opts.signal (AbortSignal) is part of the search signature ──
 await test('search accepts an AbortSignal without crashing', async () => {
-  const engine = makeEngine()
+  
   const controller = new AbortController()
   const results = await runSearch(engine, 'Testing policy', { signal: controller.signal })
   assert.ok(Array.isArray(results), 'result is not an array')

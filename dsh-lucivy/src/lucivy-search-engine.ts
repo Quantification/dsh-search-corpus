@@ -1,127 +1,30 @@
 import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantification/dsh-search'
-import { readFileSync } from 'node:fs'
+import { Index } from 'lucivy'
+import { byteOffsetToLine, openOrBuildIndex, type Sidecar } from './indexing.js'
 
 /**
- * Stub search-engine for `dsh-lucivy`.
+ * Lucivy-backed search engine for `@quantification/dsh-search`.
  *
- * A plain SearchEngine implementation. The engine is created by `dsh-lucivy`'s factory. The `search` implementation
- * returns deterministic fixed hits derived from `dsh-lucivy/tmp/stub/corpus-stub.md`.
+ * The engine owns a per-corpus-path lucivy index (built once, reused across
+ * constructor calls) plus a sidecar that maps docId→path and caches per-file
+ * raw lines, line-start byte offsets, and heading tables. `search` delegates
+ * to lucivy (BM25, OR-per-word), maps byte-offset highlights back to raw-file
+ * 1-based line coordinates, and returns hits deduped by `(path, heading)` in
+ * descending relevance order.
  */
 export class LucivySearchEngine extends SearchEngine {
   /** Path to the corpus root this engine searches. */
   public readonly path_to_corpus: string
 
-  /** The stub markdown file path, resolved relative to this module's URL. */
-  private readonly stubPath: string
-  /** Raw lines of the stub file (index 0 = line 1). */
-  private readonly rawLines: string[]
+  private index: Index
+  private sidecar: Sidecar
 
-  /** Pre-computed fixed hits, keyed by (path, heading) for dedupe. */
-  private readonly hits: SearchHit[]
-
-  constructor(path_to_corpus: string) {
-    super();
-    this.path_to_corpus = path_to_corpus;
-    // path_to_corpus stored to satisfy the SearchEngine abstract member and for
-    // use by external consumers; the stub path itself is derived from import.meta.url.
-    this.stubPath = new URL('../tmp/stub/corpus-stub.md', import.meta.url).pathname
-
-    // Read the stub file raw lines synchronously.
-    let content: string
-    try {
-      content = readFileSync(this.stubPath!, 'utf-8')
-    } catch (_err) {
-      throw new Error(
-        `dsh-lucivy: unable to read stub corpus file: ${this.stubPath}`,
-      )
-    }
-    // Remove a single trailing empty element so line N maps to lines[N-1].
-    this.rawLines = content.split('\n')
-    if (this.rawLines.length > 0 && this.rawLines[this.rawLines.length - 1] === '') {
-      this.rawLines.pop()
-    }
-    // Pre-compute the fixed hits from the actual raw lines.
-    this.hits = this._computeHits(this.rawLines)
-  }
-
-  /** Compute fixed stub hits from raw lines. */
-  private _computeHits(rawLines: string[]): SearchHit[] {
-    // The absolute path usable directly as `file_path` for the harness `read` tool.
-    const absPath = this.stubPath
-
-    // Helper: find nearest enclosing ATX heading at/before the given 1-based line.
-    const headingAtOrBefore = (line1based: number): string => {
-      const zeroBased = line1based - 1
-      if (zeroBased < 0 || zeroBased >= rawLines.length) return ''
-      for (let i = zeroBased; i >= 0; i--) {
-        if (/^#{1,6}\s/.test(rawLines[i])) {
-          const m = rawLines[i].match(/^#{1,6}\s(.*)$/)
-          return m ? m[1] : ''
-        }
-      }
-      return ''
-    }
-
-    // Helper: find nearest enclosing ATX heading at or after the given 1-based line.
-    const headingAtOrBelow = (startLine1based: number): string => {
-      const zeroBased = startLine1based - 1
-      if (zeroBased >= rawLines.length) return ''
-      for (let i = zeroBased; i < rawLines.length; i++) {
-        if (/^#{1,6}\s/.test(rawLines[i])) {
-          const m = rawLines[i].match(/^#{1,6}\s(.*)$/)
-          return m ? m[1] : ''
-        }
-      }
-      return ''
-    }
-
-    const seen = new Set<string>()
-    const results: SearchHit[] = []
-
-    // Iterate lines and create hits for each ATX heading line found.
-    for (let i = 0; i < rawLines.length; i++) {
-      const heading = /^#{1,6}\s/.test(rawLines[i])
-        ? headingAtOrBelow(i + 1)
-        : ''
-
-      const start = i + 1 // 1-based
-      const end = i + 1 // 1-based (single-line hit)
-
-      if (start > end) continue
-      if (end > rawLines.length) continue
-
-      const dedupeKey = `${absPath}|${heading}`
-      if (seen.has(dedupeKey)) continue
-      seen.add(dedupeKey)
-
-      // Snippet = verbatim contiguous substring of raw[start_line..end_line].
-      const snippet = rawLines.slice(start - 1, end).join('\n')
-
-      results.push({
-        path: absPath,
-        heading: heading || '',
-        start_line: start,
-        end_line: end,
-        snippet,
-      })
-    }
-
-    // Also add a "query-handling" hit that references the full corpus.
-    const phraseHit: SearchHit = {
-      path: absPath,
-      heading: 'Query Handling',
-      start_line: 1,
-      end_line: rawLines.length,
-      snippet: rawLines.slice(0, 3).join('\n'),
-    }
-    const phraseKey = `${absPath}|${phraseHit.heading}`
-    if (!seen.has(phraseKey)) {
-      seen.add(phraseKey)
-      results.push(phraseHit)
-    }
-
-    // Insertion order = descending relevance signal (no scores exposed).
-    return results
+  constructor(path_to_corpus: string, opts?: { indexPath?: string }) {
+    super()
+    this.path_to_corpus = path_to_corpus
+    const { index, sidecar } = openOrBuildIndex(path_to_corpus, opts?.indexPath)
+    this.index = index
+    this.sidecar = sidecar
   }
 
   /** @inheritdoc */
@@ -129,18 +32,83 @@ export class LucivySearchEngine extends SearchEngine {
     input: SearchRequest,
     opts?: { limit?: number; signal?: AbortSignal },
   ): Promise<SearchResult> {
-    // Precondition: query must be non-empty after trimming.
+    // 1. Query validation: empty/whitespace-only throws (distinct from no matches → []).
     if (typeof input.query !== 'string' || input.query.trim() === '') {
       throw new Error('Search query must be non-empty after trimming')
     }
 
-    // Propagate abort signal.
+    // 2. Abort pre-check.
     if (opts?.signal?.aborted) {
       throw new Error('Search aborted')
     }
 
-    // Return the pre-computed fixed hits, capped at opts.limit (default 20).
+    // 3. Call lucivy (synchronous), wrapped in async.
     const limit = Number(opts?.limit ?? 20)
-    return this.hits.slice(0, limit) as SearchResult
+    if (!Number.isFinite(limit) || limit <= 0) return []
+
+    const results = this.index.search(input.query, { limit, highlights: true, fields: false })
+
+    // 4. Expand each lucivy result into candidate hits from byte-offset highlight spans.
+    const candidates: Array<{
+      path: string
+      heading: string
+      start_line: number
+      end_line: number
+      snippet: string
+      score: number
+    }> = []
+
+    for (const r of results) {
+      const path = this.sidecar.docs[r.docId]?.path
+      if (!path) continue
+      const file = this.sidecar.files[path]
+      if (!file) continue
+
+      const spans = r.highlights?.body ?? []
+      for (const span of spans) {
+        const byteStart = span[0]
+        const byteEnd = span[1]
+        const start_line = byteOffsetToLine(file.lineStartBytes, byteStart)
+        const end_line = byteOffsetToLine(file.lineStartBytes, byteEnd - 1)
+        candidates.push({
+          path,
+          heading: file.headingForLine[start_line - 1],
+          start_line,
+          end_line,
+          snippet: file.rawLines.slice(start_line - 1, end_line).join('\n'),
+          score: r.score,
+        })
+      }
+    }
+
+    // 5. Sort: score desc, then path asc, then start_line asc (deterministic ties).
+    candidates.sort((a, b) =>
+      b.score - a.score ||
+      (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start_line - b.start_line),
+    )
+
+    // 6. Dedup by (path, heading): keep only the highest-ranked hit per pair.
+    const seen = new Set<string>()
+    const hits: SearchHit[] = []
+    for (const c of candidates) {
+      const key = `${c.path}|${c.heading}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      hits.push({
+        path: c.path,
+        heading: c.heading,
+        start_line: c.start_line,
+        end_line: c.end_line,
+        snippet: c.snippet,
+      })
+    }
+
+    // 7. Apply limit.
+    return hits.slice(0, limit)
+  }
+
+  /** Flush and release this instance's handle to the lucivy index. The index directory persists on disk. */
+  close(): void {
+    this.index.close()
   }
 }
