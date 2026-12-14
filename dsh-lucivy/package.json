@@ -33,7 +33,8 @@
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "dependencies": {
-    "@quantification/dsh-search": "^0.1.0"
+    "@quantification/dsh-search": "^0.1.0",
+    "lucivy": "^4.6.2"
   },
   "scripts": {
     "build": "tsc -b tsconfig.json",
