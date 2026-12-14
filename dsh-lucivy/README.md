@@ -19,6 +19,27 @@ The monorepo splits the search capability into three layers:
 `dsh-search` is not a Cordis plugin row and is never mounted separately; the
 dependency arrow always points into it (`dsh-lucivy → dsh-search`).
 
+## Cancellation (AbortSignal)
+
+`LucivySearchEngine.search` treats cancellation as a caller-owned, cooperative
+contract, not an optional convenience:
+
+- **Required signal** — `search(input, opts)` requires `opts.signal` to be a
+  real `AbortSignal` owned by the caller. It is never optional and the engine
+  never synthesizes a fallback.
+- **Pre-aborted entry** — Query validation runs before the abort pre-check, so
+  an argument-materialization failure wins over a pre-aborted signal. A
+  pre-aborted signal short-circuits with an `AbortError` (`name: 'AbortError'`),
+  never a plain `Error`, so the registry can classify `ABORTED` vs
+  `ABORTED_BEFORE_DISPATCH`.
+- **Cooperative checkpoint** — `throwIfAborted(opts.signal)` is invoked per
+  result during the hit-expansion loop so cancellation mid-work is observed.
+- **No racing-and-abandoning** — `lucivy.Index.search` is synchronous and
+  signal-unaware, so it cannot be interrupted mid-flight; the engine never
+  races the tool promise against cancellation.
+- **Readonly borrow** — The engine only reads the signal
+  (`signal.aborted`); it never mutates, deletes, or replaces it.
+
 ## Build
 
 Build `dsh-lucivy` separately from the repository root:

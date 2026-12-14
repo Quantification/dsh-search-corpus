@@ -109,8 +109,8 @@ function test(name, fn) {
     })
 }
 
-async function runSearch(engine, query, opts) {
-  return engine.search({ query }, opts)
+async function runSearch(engine, query, opts = {}) {
+  return engine.search({ query }, { signal: new AbortController().signal, ...opts })
 }
 
 console.log(
@@ -292,6 +292,21 @@ await test('search accepts an AbortSignal without crashing', async () => {
   const controller = new AbortController()
   const results = await runSearch(engine, 'Testing policy', { signal: controller.signal })
   assert.ok(Array.isArray(results), 'result is not an array')
+})
+
+await test('pre-aborted signal is rejected with an AbortError (name === "AbortError")', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let threw = false
+  let errName = ''
+  try {
+    await runSearch(engine, 'Testing policy', { signal: controller.signal })
+  } catch (err) {
+    threw = true
+    errName = err instanceof Error ? err.name : ''
+  }
+  assert.ok(threw, 'pre-aborted signal should be rejected')
+  assert.strictEqual(errName, 'AbortError', `expected name "AbortError", got ${JSON.stringify(errName)}`)
 })
 
 console.log(`\nResults: ${passed} passed, ${failed} failed out of ${passed + failed}\n`)

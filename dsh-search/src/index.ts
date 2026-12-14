@@ -200,12 +200,15 @@ export abstract class SearchEngine {
    * @param input   the agent-supplied query; non-empty after trim.
    * @param opts.limit  optional result cap; the engine MAY apply its own
    *                    default (recommended: 20).
-   * @param opts.signal optional abort signal.
+   * @param opts.signal required, readonly, caller-owned AbortSignal. The engine
+   *                    must observe cancellation (never synthesize a fallback)
+   *                    and must let any AbortError propagate unchanged so the
+   *                    registry can classify ABORTED vs ABORTED_BEFORE_DISPATCH.
    * @returns hits in descending relevance order, deduped by `(path, heading)`,
    *          or `[]` when there are no matches.
    */
   abstract search(
     input: SearchRequest,
-    opts?: { limit?: number; signal?: AbortSignal },
+    opts: { limit?: number; signal: AbortSignal },
   ): Promise<SearchResult>;
 }

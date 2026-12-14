@@ -4,6 +4,18 @@ import { Index } from 'lucivy'
 import { byteOffsetToLine, openOrBuildIndex, type Sidecar } from './indexing.js'
 
 /**
+ * Throw an AbortError when `signal` has fired: `signal.reason` when the caller
+ * supplied one, otherwise a DOMException named 'AbortError' (the canonical
+ * cancellation error). Never a plain Error — the registry keys off
+ * name: 'AbortError' to classify ABORTED vs ABORTED_BEFORE_DISPATCH.
+ */
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw signal.reason ?? new DOMException('Search aborted', 'AbortError')
+  }
+}
+
+/**
  * Lucivy-backed search engine for `@quantification/dsh-search`.
  *
  * The engine owns a per-corpus-path lucivy index (built once, reused across
@@ -31,17 +43,17 @@ export class LucivySearchEngine extends SearchEngine {
   /** @inheritdoc */
   async search(
     input: SearchRequest,
-    opts?: { limit?: number; signal?: AbortSignal },
+    opts: { limit?: number; signal: AbortSignal },
   ): Promise<SearchResult> {
     // 1. Query validation: empty/whitespace-only throws (distinct from no matches → []).
+    // Runs before the abort pre-check so argument-materialization failure wins
+    // over a pre-aborted signal (dsh best practice 2.6).
     if (typeof input.query !== 'string' || input.query.trim() === '') {
       throw new ToolArgsError(['Search query must be non-empty after trimming'])
     }
 
-    // 2. Abort pre-check.
-    if (opts?.signal?.aborted) {
-      throw new Error('Search aborted')
-    }
+    // 2. Abort pre-check: pre-aborted entry short-circuits with an AbortError.
+    throwIfAborted(opts.signal)
 
     // 3. Call lucivy (synchronous), wrapped in async.
     const limit = Number(opts?.limit ?? 20)
@@ -60,6 +72,9 @@ export class LucivySearchEngine extends SearchEngine {
     }> = []
 
     for (const r of results) {
+      // Cooperative abort checkpoint during side-effect-free expansion work.
+      throwIfAborted(opts.signal)
+
       const path = this.sidecar.docs[r.docId]?.path
       if (!path) continue
       const file = this.sidecar.files[path]
