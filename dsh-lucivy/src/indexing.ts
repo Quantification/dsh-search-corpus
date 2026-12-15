@@ -184,7 +184,21 @@ export function buildIndex(corpusRoot: string, indexPath: string): { index: Inde
     'utf-8',
   )
 
+  writeFileSync(
+    join(indexPath, 'dsh-lucivy.meta.json'),
+    JSON.stringify({ datetime: new Date().toISOString(), path_to_corpus: corpusRoot }, null, 2),
+    'utf-8',
+  )
+
   return { index, sidecar }
+}
+
+/** Read index creation timestamp from the meta file written by buildIndex. */
+export function readIndexCreationTime(indexPath: string): string {
+  const meta = JSON.parse(
+    readFileSync(join(indexPath, 'dsh-lucivy.meta.json'), 'utf-8'),
+  ) as { datetime: string }
+  return meta.datetime
 }
 
 /** Open an existing index + sidecar, or build a new one if missing. */

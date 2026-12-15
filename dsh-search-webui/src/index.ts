@@ -1,5 +1,6 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
+import { statSync } from 'node:fs'
 import { SearchEngineFactory, SEFactoriesRegistry, type ToolSetting } from '@quantification/dsh-search'
 import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 import { DEFAULT_TOOLS } from './defaultTools.js'
@@ -160,7 +161,8 @@ export function apply(ctx: Context, config: Config): void {
 
     const current = config.tools.get()
     const previous = previousTools
-
+    
+    // Handle registrationToggle changes: 
     for (const { index, tool, toggle_name } of onToggleChange(
       previous,
       current,
@@ -180,6 +182,36 @@ export function apply(ctx: Context, config: Config): void {
           { op: 'set', path: ['tools', String(index), 'registrationDiagnostic'], value: result },
         ]).catch((error: unknown) => {
           ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
+        })
+      }
+    }
+
+    // Handle indexToggle changes: only false → true transitions initiate a build.
+    for (const { index, tool, toggle_name } of onToggleChange(
+      previous,
+      current,
+      'indexToggle',
+    )) {
+      const toggleOn = Boolean(tool[toggle_name as keyof ToolSetting])
+      if (!toggleOn) continue
+
+      // Validate path_to_corpus exists and is a directory (webui responsibility).
+      let result: string
+      try {
+        statSync(tool.path_to_corpus)
+        const registry = ctx['search-engine-registry'] as SEFactoriesRegistry
+        const factory = registry.getSEFactory(tool.search_engine_id)
+        const build = factory.build_index(tool.path_to_corpus)
+        result = build.diagnostic_msg
+      } catch (err) {
+        result = err instanceof Error ? err.message : String(err)
+      }
+
+      if (settings) {
+        void settings.mutate('dsh-search-webui', [
+          { op: 'set', path: ['tools', String(index), 'indexDiagnostic'], value: result },
+        ]).catch((error: unknown) => {
+          ctx.logger.error('dsh-search-webui: failed to write index diagnostic', error)
         })
       }
     }
