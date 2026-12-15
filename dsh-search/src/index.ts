@@ -1,4 +1,8 @@
 import { Service, type Context } from '@deepseek-ai/cordis'
+import { HarnessError } from '@deepseek-ai/dsh-error'
+import { formatErrorChain, registerBundleLogExporter } from './logging.js'
+
+export { formatErrorChain, registerBundleLogExporter, BUNDLE_LOG_PREFIX } from './logging.js'
 
 /** Cordis plugin identity. Matches the bundle row id `dsh-search-registry`. */
 export const name = 'dsh-search-registry';
@@ -15,6 +19,9 @@ export const inject = [];
  * @param ctx - the Cordis context to register the service in.
  */
 export function apply(ctx: Context): void {
+  // First plugin to mount: install the bundle's durable log file exporter
+  // before any other package logs through its dsh-search-corpus.* loggers.
+  registerBundleLogExporter(ctx);
   new SearchEngineRegistry(ctx);
 }
 
@@ -47,11 +54,14 @@ export function apply(ctx: Context): void {
  *  - `heading` MUST be the nearest enclosing heading of `start_line` in the raw
  *    file (ATX `#`…`######` or setext `===`/`---`, excluding fenced code blocks
  *    and YAML frontmatter), or `""` when none exists.
- *  - No matches => return `[]`, not an error. Fatal failure => throw; the
- *    consumer maps the throw into a tool error.
- *  - Invalid queries (empty or whitespace-only after trimming) MUST throw;
- *    the consumer maps the throw into a `ToolArgsError` (INVALID_ARGS).
- *    This is distinct from "no matches", which returns `[]`.
+ *  - No matches => return `[]`, not an error. Fatal failure => throw a coded
+ *    `HarnessError`. The consumer (dsh-search-manager) lets already-coded
+ *    errors, `ToolArgsError`s, and abort reasons pass through unchanged, and
+ *    wraps any other failure in its own coded error with the original as
+ *    `cause`; the tool pipeline then records name/code on the tool result.
+ *  - Invalid queries (empty or whitespace-only after trimming) MUST throw
+ *    `ToolArgsError` (INVALID_ARGS) from the engine. This is distinct from
+ *    "no matches", which returns `[]`.
  *  - Default result cap: `limit = 20`. Ties SHOULD be broken deterministically
  *    (e.g. by `path`, then `start_line`) so repeated queries return stable order.
  *
@@ -114,13 +124,16 @@ export interface SearchEngine {
   create(path_to_corpus: string): CorpusSearcher
 
   /**
-   * Build (or rebuild) the search index for `path_to_corpus`.
+   * Force build (or rebuild) the search index for `path_to_corpus`. 
+   * To be used after the corpus changes.
    *
    * @param path_to_corpus - path to the corpus root this engine searches.
    * @returns `IndexBuildResult` describing the built index location, creation
-   *          timestamp, and a human-readable diagnostic. The method returns a
-   *          result in both success and failure cases and does not throw for
-   *          index-build failures.
+   *          timestamp, and a human-readable diagnostic.
+   * @throws a coded `HarnessError` when `path_to_corpus` is missing/not a
+   *         directory or the index cannot be built. There is no failure
+   *         result: `create()` relies on this propagation and never
+   *         constructs a searcher over a failed build.
    */
   build_index(path_to_corpus: string): IndexBuildResult
 }
@@ -133,8 +146,35 @@ export interface IndexBuildResult {
   path_to_index: string
   /** Index creation timestamp (ISO-8601). */
   build_timestamp: string
-  /** Human-readable diagnostic; on success contains "created ${creation_datetime}". On failure describes the error. */
+  /** Human-readable diagnostic; contains "created ${creation_datetime}". Failures throw instead of returning a result. */
   diagnostic_msg: string
+}
+
+/** Stable code for {@link SearchEngineNotFoundError}; route on this, never on message text. */
+export const SEARCH_ENGINE_NOT_FOUND_CODE = 'SEARCH_ENGINE_NOT_FOUND'
+
+/**
+ * Stable code for a fatal search failure with no more specific identity.
+ * Providers may throw it directly for engine-internal failures; the
+ * consumer (dsh-search-manager) uses it when wrapping uncoded failures.
+ * Route on this, never on message text.
+ */
+export const SEARCH_FAILED_CODE = 'SEARCH_FAILED'
+
+/**
+ * Thrown when a `search_engine_id` has no registered {@link SearchEngine}.
+ * The message names the missing id and lists the registered ones so the
+ * failure is actionable without a debugger.
+ */
+export class SearchEngineNotFoundError extends HarnessError {
+  constructor(search_engine_id: string, knownIds: readonly string[]) {
+    super(
+      `No SearchEngine registered with search_engine_id "${search_engine_id}"`
+      + (knownIds.length > 0 ? ` (registered: ${knownIds.join(', ')})` : ' (no engines registered)'),
+      SEARCH_ENGINE_NOT_FOUND_CODE,
+    )
+    this.name = 'SearchEngineNotFoundError'
+  }
 }
 
 /**
@@ -151,11 +191,27 @@ export class SearchEngineRegistry extends Service {
     super(ctx, 'search-engine-registry')
   }
 
-  /** Register a search engine; returns a disposer that unregisters it. */
+  /**
+   * Register a search engine; returns a disposer that unregisters it.
+   * Re-registering the same id replaces the previous engine; the previous
+   * engine's disposer then no longer removes anything. A throwing
+   * registration handler is logged and swallowed — a broken observer must
+   * not fail the provider's `apply()` after the engine is registered.
+   */
   register(searchEngine: SearchEngine): () => void {
     this.searchEngines.set(searchEngine.search_engine_id, searchEngine)
-    this.onRegistrationHandler?.(searchEngine)
-    return () => this.searchEngines.delete(searchEngine.search_engine_id)
+    try {
+      this.onRegistrationHandler?.(searchEngine)
+    } catch (err) {
+      this.ctx.logger.error(
+        `dsh-search-corpus: SearchEngine registration handler failed for "${searchEngine.search_engine_id}": ${formatErrorChain(err)}`,
+      )
+    }
+    return () => {
+      if (this.searchEngines.get(searchEngine.search_engine_id) === searchEngine) {
+        this.searchEngines.delete(searchEngine.search_engine_id)
+      }
+    }
   }
 
   /** Sets a callback invoked when a search engine is registered via {@link register}. */
@@ -170,7 +226,7 @@ export class SearchEngineRegistry extends Service {
   getSearchEngine(search_engine_id: string): SearchEngine {
     const searchEngine = this.searchEngines.get(search_engine_id)
     if (!searchEngine) {
-      throw new Error(`No SearchEngine registered with search_engine_id "${search_engine_id}"`)
+      throw new SearchEngineNotFoundError(search_engine_id, [...this.searchEngines.keys()])
     }
     return searchEngine
   }
@@ -230,6 +286,8 @@ export abstract class CorpusSearcher {
    *                    must observe cancellation (never synthesize a fallback)
    *                    and must let any AbortError propagate unchanged so the
    *                    registry can classify ABORTED vs ABORTED_BEFORE_DISPATCH.
+   *                    Already-coded `HarnessError`s likewise propagate
+   *                    unchanged; the consumer wraps only uncoded failures.
    * @returns hits in descending relevance order, deduped by `(path, heading)`,
    *          or `[]` when there are no matches.
    */

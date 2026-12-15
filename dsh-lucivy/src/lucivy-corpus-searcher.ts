@@ -1,19 +1,15 @@
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { SearchRequest, SearchHit, SearchResult, CorpusSearcher } from '@quantification/dsh-search'
+import {
+  SEARCH_FAILED_CODE,
+  SearchRequest,
+  SearchHit,
+  SearchResult,
+  CorpusSearcher,
+  formatErrorChain,
+} from '@quantification/dsh-search'
 import { Index } from 'lucivy'
-import { byteOffsetToLine, openOrBuildIndex, type Sidecar } from './indexing.js'
-
-/**
- * Throw an AbortError when `signal` has fired: `signal.reason` when the caller
- * supplied one, otherwise a DOMException named 'AbortError' (the canonical
- * cancellation error). Never a plain Error — the registry keys off
- * name: 'AbortError' to classify ABORTED vs ABORTED_BEFORE_DISPATCH.
- */
-function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) {
-    throw signal.reason ?? new DOMException('Search aborted', 'AbortError')
-  }
-}
+import { byteOffsetToLine, openOrBuildIndex, type BundleLogger, type Sidecar } from './indexing.js'
+import { LucivyError } from './errors.js'
 
 /**
  * Lucivy-backed CorpusSearcher for `@quantification/dsh-search`.
@@ -32,10 +28,13 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
   private index: Index
   private sidecar: Sidecar
 
-  constructor(path_to_corpus: string, opts?: { indexPath?: string }) {
+  private readonly logger?: BundleLogger
+
+  constructor(path_to_corpus: string, opts?: { indexPath?: string; logger?: BundleLogger }) {
     super()
     this.path_to_corpus = path_to_corpus
-    const { index, sidecar } = openOrBuildIndex(path_to_corpus, opts?.indexPath)
+    this.logger = opts?.logger
+    const { index, sidecar } = openOrBuildIndex(path_to_corpus, opts?.indexPath, opts?.logger)
     this.index = index
     this.sidecar = sidecar
   }
@@ -46,20 +45,33 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
     opts: { limit?: number; signal: AbortSignal },
   ): Promise<SearchResult> {
     // 1. Query validation: empty/whitespace-only throws (distinct from no matches → []).
-    // Runs before the abort pre-check so argument-materialization failure wins
-    // over a pre-aborted signal (dsh best practice 2.6).
+    // Runs before the abort pre-check so an argument failure is reported as
+    // INVALID_ARGS rather than being masked by cancellation.
     if (typeof input.query !== 'string' || input.query.trim() === '') {
       throw new ToolArgsError(['Search query must be non-empty after trimming'])
     }
 
-    // 2. Abort pre-check: pre-aborted entry short-circuits with an AbortError.
-    throwIfAborted(opts.signal)
+    // 2. Abort pre-check: `signal.throwIfAborted()` throws the signal's
+    // reason (an AbortError the pipeline classifies as ABORTED).
+    opts.signal.throwIfAborted()
 
-    // 3. Call lucivy (synchronous), wrapped in async.
+    // 3. Call lucivy (synchronous), wrapped in async. A non-positive or
+    // non-finite limit is a caller bug, not "no matches": fail loudly.
     const limit = Number(opts?.limit ?? 20)
-    if (!Number.isFinite(limit) || limit <= 0) return []
+    if (!Number.isFinite(limit) || limit <= 0) {
+      throw new ToolArgsError([`limit must be a positive number, got ${JSON.stringify(opts?.limit)}`])
+    }
 
-    const results = this.index.search(input.query, { limit, highlights: true, fields: false })
+    let results
+    try {
+      results = this.index.search(input.query, { limit, highlights: true, fields: false })
+    } catch (error) {
+      throw new LucivyError(
+        `lucivy search failed for corpus "${this.path_to_corpus}": ${formatErrorChain(error)}`,
+        SEARCH_FAILED_CODE,
+        { cause: error },
+      )
+    }
 
     // 4. Expand each lucivy result into candidate hits from byte-offset highlight spans.
     const candidates: Array<{
@@ -71,14 +83,21 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
       score: number
     }> = []
 
+    let dropped = 0
     for (const r of results) {
       // Cooperative abort checkpoint during side-effect-free expansion work.
-      throwIfAborted(opts.signal)
+      opts.signal.throwIfAborted()
 
       const path = this.sidecar.docs[r.docId]?.path
-      if (!path) continue
+      if (!path) {
+        dropped++
+        continue
+      }
       const file = this.sidecar.files[path]
-      if (!file) continue
+      if (!file) {
+        dropped++
+        continue
+      }
 
       const spans = r.highlights?.body ?? []
       for (const span of spans) {
@@ -88,13 +107,22 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
         const end_line = byteOffsetToLine(file.lineStartBytes, byteEnd - 1)
         candidates.push({
           path,
-          heading: file.headingForLine[start_line - 1],
+          heading: file.headingForLine[start_line - 1] ?? '',
           start_line,
           end_line,
           snippet: file.rawLines.slice(start_line - 1, end_line).join('\n'),
           score: r.score,
         })
       }
+    }
+
+    // Index/sidecar skew (stale index after corpus edits) drops hits; make
+    // it visible once per search instead of silently returning fewer hits.
+    if (dropped > 0) {
+      this.logger?.warn(
+        `dsh-search-corpus: dropped ${dropped} search result(s) with missing index/sidecar entries `
+        + `for corpus "${this.path_to_corpus}"; rebuild the index`,
+      )
     }
 
     // 5. Sort: score desc, then path asc, then start_line asc (deterministic ties).

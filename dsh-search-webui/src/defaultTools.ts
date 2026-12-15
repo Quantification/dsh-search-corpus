@@ -10,7 +10,7 @@ export const DEFAULT_TOOLS: ToolSetting[] = [
       'Use search_corpus to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, and a `snippet`; use the standard read tool with those line offsets to fetch the exact content when a range is needed.',
     tool_system_prompt_section_order: 3000,    
     search_engine_id: 'lucivy',
-    path_to_corpus: 'dsh-lucivy/tmp/stub/corpus-stub.md',
+    path_to_corpus: 'dsh-lucivy/tmp/stub',
     registrationToggle: false,
     registrationDiagnostic: '',
     indexToggle: false,

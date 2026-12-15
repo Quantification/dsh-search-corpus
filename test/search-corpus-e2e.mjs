@@ -14,16 +14,25 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { SearchEngineRegistry } from '../dsh-search/lib/index.js'
 import { apply as applySearchManager } from '../dsh-search-manager/lib/index.js'
 import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
 import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
+import { LucivyCorpusSearcher } from '../dsh-lucivy/lib/lucivy-corpus-searcher.js'
+import { buildIndex } from '../dsh-lucivy/lib/indexing.js'
 
-// Stub corpus path, resolved the same way LucivyCorpusSearcher resolves it
-// (relative to dsh-lucivy/lib/lucivy-corpus-searcher.js).
-const STUB_PATH = new URL('../dsh-lucivy/tmp/stub/corpus-stub.md', import.meta.url).pathname
+// Stub corpus fixture (directory + the file the first hit must point at).
+const STUB_DIR = new URL('../test/fixtures/stub-corpus/', import.meta.url).pathname
+const STUB_PATH = `${STUB_DIR}corpus-stub.md`
+
+// The lucivy index cache lives under `$HOME/.cache`. Sandboxed test runs
+// may not write the real home directory, so point HOME at a temporary
+// workspace-local directory for this process (removed in main()).
+const TEST_HOME = mkdtempSync(join(new URL('../test/', import.meta.url).pathname, '.tmp-home-'))
+process.env.HOME = TEST_HOME
 const rawLines = readFileSync(STUB_PATH, 'utf-8').split('\n')
 if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') rawLines.pop()
 
@@ -105,7 +114,7 @@ async function endToEndTest() {
     tool_system_prompt_section: 'Use search_corpus to locate relevant sections.',
     tool_system_prompt_section_order: 3000,
     search_engine_id: 'lucivy',
-    path_to_corpus: 'dsh-lucivy/tmp/stub/corpus-stub.md',
+    path_to_corpus: STUB_DIR,
     registrationToggle: true,
     registrationDiagnostic: '',
     indexToggle: false,
@@ -158,11 +167,58 @@ async function endToEndTest() {
   assert.strictEqual(result[0].start_line, 1)
   assert.strictEqual(result[0].end_line, 1)
 
-  // Empty query must be rejected by the engine, propagated through execute().
+  // Empty query must be rejected by the engine, propagated through execute()
+  // with its machine-routable identity intact (assert code, never message).
   await assert.rejects(
     () => toolDef.execute({ query: '   ' }, mockExec('   ')),
-    /non-empty/
+    (err) => {
+      assert.strictEqual(err.name, 'ToolArgsError')
+      assert.strictEqual(err.code, 'INVALID_ARGS')
+      return true
+    },
   )
+
+  // Unknown engine id is a coded registry failure.
+  assert.throws(
+    () => registry.getSearchEngine('no-such-engine'),
+    (err) => {
+      assert.strictEqual(err.name, 'SearchEngineNotFoundError')
+      assert.strictEqual(err.code, 'SEARCH_ENGINE_NOT_FOUND')
+      return true
+    },
+  )
+
+  // Missing corpus directory and file-as-corpus are coded provider failures,
+  // never a silently "successful" empty index.
+  const lucivy = registry.getSearchEngine('lucivy')
+  for (const badPath of ['/definitely/missing-corpus-xyz', STUB_PATH]) {
+    assert.throws(
+      () => lucivy.build_index(badPath),
+      (err) => err.code === 'SEARCH_CORPUS_NOT_FOUND',
+      `expected SEARCH_CORPUS_NOT_FOUND for ${badPath}`,
+    )
+  }
+
+  // Corrupt sidecar: constructing a searcher rebuilds the index and
+  // search works again instead of failing on every query.
+  const tmpDir = mkdtempSync(join(TEST_HOME, 'corpus-test-'))
+  try {
+    const tmpIndex = join(tmpDir, 'index')
+    buildIndex(STUB_DIR, tmpIndex)
+    writeFileSync(join(tmpIndex, 'adapter-sidecar.json'), '{corrupt')
+    const searcher = new LucivyCorpusSearcher(STUB_DIR, { indexPath: tmpIndex })
+    try {
+      const hits = await searcher.search(
+        { query: 'corpus' },
+        { signal: new AbortController().signal },
+      )
+      assert.ok(hits.length > 0, 'expected hits after corrupt-sidecar rebuild')
+    } finally {
+      searcher.close()
+    }
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true })
+  }
 
   console.log('Tool result:', JSON.stringify(result, null, 2))
   console.log('End-to-end test: PASSED\n')
@@ -173,8 +229,12 @@ async function endToEndTest() {
 // ===========================================================================
 
 async function main() {
-  await endToEndTest()
-  console.log('All tests passed.')
+  try {
+    await endToEndTest()
+    console.log('All tests passed.')
+  } finally {
+    rmSync(TEST_HOME, { recursive: true, force: true })
+  }
 }
 
 main().catch((err) => {

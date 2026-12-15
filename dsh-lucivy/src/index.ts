@@ -1,7 +1,7 @@
 import { LucivyCorpusSearcher } from './lucivy-corpus-searcher.js'
 import { SearchEngine, CorpusSearcher, IndexBuildResult, SearchEngineRegistry } from '@quantification/dsh-search'
 import { type Context } from '@deepseek-ai/cordis'
-import { buildIndex, defaultIndexPath, indexExists, readIndexCreationTime } from './indexing.js'
+import { assertCorpusDirectory, buildIndex, defaultIndexPath, indexExists, readIndexCreationTime, type BundleLogger } from './indexing.js'
 
 export const name = 'dsh-lucivy'
 export const inject = ['search-engine-registry', 'dsh-search-webui-ready']
@@ -26,8 +26,13 @@ class LucivySearchEngine implements SearchEngine {
   /** Known indexes: path_to_corpus → { path_to_index, build_timestamp } */
   private readonly indexes = new Map<string, { path_to_index: string; build_timestamp: string }>()
 
+  constructor(private readonly logger: BundleLogger) {}
+
   /** Build (or reuse) the search index for `path_to_corpus`. */
   build_index(path_to_corpus: string): IndexBuildResult {
+    // Validate even on the reuse paths below: a stale cached index must
+    // never mask a corpus path that is missing or not a directory.
+    assertCorpusDirectory(path_to_corpus)
     const indexPath = defaultIndexPath(path_to_corpus)
 
     // Reuse from in-memory map (preserves original build_timestamp)
@@ -43,6 +48,9 @@ class LucivySearchEngine implements SearchEngine {
     // Reuse from disk if index already exists (read creation time from meta file)
     if (indexExists(indexPath)) {
       const build_timestamp = readIndexCreationTime(indexPath)
+      this.logger.info(
+        `dsh-search-corpus: reusing existing lucivy index at "${indexPath}" for "${path_to_corpus}" (created ${build_timestamp})`,
+      )
       this.indexes.set(path_to_corpus, { path_to_index: indexPath, build_timestamp })
       return {
         path_to_index: indexPath,
@@ -51,8 +59,10 @@ class LucivySearchEngine implements SearchEngine {
       }
     }
 
-    // Build new (lucivy errors propagate as throws)
-    buildIndex(path_to_corpus, indexPath)
+    // Build new. Failures throw coded LucivyErrors (SEARCH_CORPUS_NOT_FOUND /
+    // SEARCH_INDEX_BUILD_FAILED) — build_index has no failure-result form;
+    // see the SearchEngine contract in @quantification/dsh-search.
+    buildIndex(path_to_corpus, indexPath, this.logger)
     const build_timestamp = readIndexCreationTime(indexPath)
     this.indexes.set(path_to_corpus, { path_to_index: indexPath, build_timestamp })
     return {
@@ -66,7 +76,7 @@ class LucivySearchEngine implements SearchEngine {
   create(path_to_corpus: string): CorpusSearcher {
     this.build_index(path_to_corpus)
     const indexPath = defaultIndexPath(path_to_corpus)
-    return new LucivyCorpusSearcher(path_to_corpus, { indexPath })
+    return new LucivyCorpusSearcher(path_to_corpus, { indexPath, logger: this.logger })
   }
 }
 
@@ -81,5 +91,6 @@ class LucivySearchEngine implements SearchEngine {
  */
 export function apply(ctx: Context): void {
   const registry = ctx['search-engine-registry']
-  registry.register(new LucivySearchEngine())
+  const logger = ctx.logger('dsh-search-corpus.lucivy')
+  registry.register(new LucivySearchEngine(logger))
 }

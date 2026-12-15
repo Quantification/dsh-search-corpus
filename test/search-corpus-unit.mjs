@@ -1,9 +1,10 @@
 /**
  * Unit-level test for `dsh-search-corpus` without LLM and without Cordis.
  *
- * Calls `createSearchCorpusTool` directly with a mock CorpusSearcher, then drives
- * `tool.execute()` as the DSH executor would. Tests the tool's execute path
- * (schema, args, error mapping) standalone.
+ * Calls `createSearchCorpusTool` directly with mock CorpusSearchers, then
+ * drives `tool.execute()` as the DSH executor would. Error cases assert
+ * machine-routable identity (`name`/`code`/`cause`) — never message text,
+ * per DSH's "route on code, never parse message" rule.
  *
  * Run from the bundle root after building:
  *   npm run build --workspaces --if-present   # compiles src/ -> lib/
@@ -13,42 +14,51 @@
 import assert from 'node:assert/strict'
 import { CorpusSearcher } from '../dsh-search/lib/index.js'
 import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
+import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 
 // ===========================================================================
-// 1. Mock CorpusSearcher (stand-in for dsh-lucivy's LucivyCorpusSearcher)
+// Mock CorpusSearcher with a pluggable search implementation
 // ===========================================================================
 
 class MockCorpusSearcher extends CorpusSearcher {
   path_to_corpus = '/mock/corpus'
 
-  async search(input) {
-    if (typeof input.query !== 'string' || input.query.trim() === '') {
-      throw new Error('query must be non-empty')
-    }
-    return [{
-      path: '/mock/corpus/stub.md',
-      heading: 'Stub',
-      start_line: 1,
-      end_line: 1,
-      snippet: '# Stub',
-    }]
+  constructor(searchImpl) {
+    super()
+    this.searchImpl = searchImpl
+  }
+
+  async search(input, opts) {
+    return this.searchImpl(input, opts)
   }
 }
 
+const HIT = [{
+  path: '/mock/corpus/stub.md',
+  heading: 'Stub',
+  start_line: 1,
+  end_line: 1,
+  snippet: '# Stub',
+}]
+
+function makeTool(searchImpl) {
+  return createSearchCorpusTool(new MockCorpusSearcher(searchImpl), {
+    name: 'search_corpus',
+    description: 'Search the documentation corpus',
+  })
+}
+
 // ===========================================================================
-// 2. Minimal ToolRunContext for direct tool invocation
-//
-// The tool body only reads `exec.signal`. A standalone test can supply a
-// minimal context; the real DSH executor fills in callId, token, agent, etc.
+// Minimal ToolRunContext for direct tool invocation
 // ===========================================================================
 
-function mockExec(query) {
+function mockExec(query, signal = new AbortController().signal) {
   return {
     callId: 'test-call-1',
     rootCallId: 'test-call-1',
     name: 'search_corpus',
     arguments: { query },
-    signal: new AbortController().signal,
+    signal,
     agent: undefined,
     toolSet: undefined,
     parent: undefined,
@@ -59,16 +69,15 @@ function mockExec(query) {
 }
 
 // ===========================================================================
-// 3. Unit-level: createSearchCorpusTool directly
+// Tests
 // ===========================================================================
 
-async function unitLevelTest() {
-  console.log('=== Unit-level test: createSearchCorpusTool directly ===')
-
-  const corpusSearcher = new MockCorpusSearcher()
-  const tool = createSearchCorpusTool(corpusSearcher, {
-    name: 'search_corpus',
-    description: 'Search the documentation corpus',
+async function happyPath() {
+  const tool = makeTool(async (input) => {
+    if (typeof input.query !== 'string' || input.query.trim() === '') {
+      throw new ToolArgsError(['Search query must be non-empty after trimming'])
+    }
+    return HIT
   })
 
   const result = await tool.execute({ query: 'stub corpus' }, mockExec('stub corpus'))
@@ -76,16 +85,68 @@ async function unitLevelTest() {
   assert.strictEqual(tool.name, 'search_corpus')
   assert.ok(Array.isArray(result) && result.length === 1)
   assert.strictEqual(result[0].heading, 'Stub')
-  console.log('Result:', JSON.stringify(result, null, 2))
-  console.log('Unit-level test: PASSED\n')
+  console.log('Happy path: PASSED')
+}
+
+async function uncodedFailureIsWrapped() {
+  const boom = new Error('boom-plain')
+  const tool = makeTool(async () => { throw boom })
+
+  await assert.rejects(
+    () => tool.execute({ query: 'x' }, mockExec('x')),
+    (err) => {
+      assert.strictEqual(err.name, 'SearchCorpusError')
+      assert.strictEqual(err.code, 'SEARCH_FAILED')
+      assert.strictEqual(err.cause, boom, 'original error must be preserved as cause')
+      return true
+    },
+  )
+  console.log('Uncoded failure wrapping (code + cause): PASSED')
+}
+
+async function codedFailurePassesThrough() {
+  const argsError = new ToolArgsError(['Search query must be non-empty after trimming'])
+  const tool = makeTool(async () => { throw argsError })
+
+  await assert.rejects(
+    () => tool.execute({ query: '   ' }, mockExec('   ')),
+    (err) => {
+      assert.strictEqual(err, argsError, 'ToolArgsError must propagate unchanged')
+      assert.strictEqual(err.code, 'INVALID_ARGS')
+      return true
+    },
+  )
+  console.log('ToolArgsError passthrough: PASSED')
+}
+
+async function abortPassesThrough() {
+  const controller = new AbortController()
+  const reason = new Error('stop-now')
+  controller.abort(reason)
+  const tool = makeTool(async (_input, opts) => {
+    opts.signal.throwIfAborted()
+    return HIT
+  })
+
+  await assert.rejects(
+    () => tool.execute({ query: 'x' }, mockExec('x', controller.signal)),
+    (err) => {
+      assert.strictEqual(err, reason, 'abort reason must propagate unchanged (never wrapped)')
+      return true
+    },
+  )
+  console.log('Abort passthrough: PASSED')
 }
 
 // ===========================================================================
-// 4. Run
+// Run
 // ===========================================================================
 
 async function main() {
-  await unitLevelTest()
+  await happyPath()
+  await uncodedFailureIsWrapped()
+  await codedFailurePassesThrough()
+  await abortPassesThrough()
   console.log('All tests passed.')
 }
 

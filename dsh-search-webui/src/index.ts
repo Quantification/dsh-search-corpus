@@ -1,7 +1,7 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import { statSync } from 'node:fs'
-import { SearchEngine, SearchEngineRegistry, type ToolSetting } from '@quantification/dsh-search'
+import { SearchEngine, SearchEngineRegistry, formatErrorChain, type ToolSetting } from '@quantification/dsh-search'
 import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 import { DEFAULT_TOOLS } from './defaultTools.js'
 
@@ -125,6 +125,24 @@ function onToggleChange(
 export function apply(ctx: Context, config: Config): void {
   const settings = ctx.get('settings') as SettingsService | undefined
   const registry = ctx['search-engine-registry'] as SearchEngineRegistry
+  const log = ctx.logger('dsh-search-corpus.webui')
+
+  /**
+   * Persist a diagnostic (and any accompanying toggle flip-back) without
+   * ever throwing into the caller. A failed write is the failure of the
+   * failure-reporting channel itself, so it is logged with its full cause
+   * chain — this is the one place the bundle used to log `{}`
+   * (two-arg `logger.error(msg, error)` formatting drops the error).
+   */
+  const writeDiagnostic = (
+    ops: readonly { op: string; path: readonly string[]; value: unknown }[],
+    failureContext: string,
+  ): void => {
+    if (!settings) return
+    void settings.mutate('dsh-search-webui', ops).catch((error: unknown) => {
+      log.error(`dsh-search-webui: failed to write ${failureContext}: ${formatErrorChain(error)}`)
+    })
+  }
 
   // Subscribe to factory registrations before signalling readiness. Providers
   // (dsh-lucivy) are gated on dsh-search-webui-ready, which we provide after
@@ -137,14 +155,17 @@ export function apply(ctx: Context, config: Config): void {
       if (tool.search_engine_id !== searchEngine.search_engine_id) continue
 
       const result = register_tool(tool)
+      // Phase B replaces this string contract with structured outcomes;
+      // until then the failure prefix is the machine-readable signal here.
+      const failed = result.startsWith('Registration failed')
+      if (failed) log.error(`dsh-search-corpus: ${result}`)
 
-      if (settings) {
-        void settings.mutate('dsh-search-webui', [
-          { op: 'set', path: ['tools', String(i), 'registrationDiagnostic'], value: result },
-        ]).catch((error: unknown) => {
-          ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
-        })
-      }
+      // On failure flip the toggle back off: the switch must not claim a
+      // registration that does not exist.
+      writeDiagnostic([
+        { op: 'set', path: ['tools', String(i), 'registrationDiagnostic'], value: result },
+        ...(failed ? [{ op: 'set', path: ['tools', String(i), 'registrationToggle'], value: false }] : []),
+      ], 'registration diagnostic')
     }
   })
 
@@ -176,14 +197,13 @@ export function apply(ctx: Context, config: Config): void {
       } else {
         result = unregister_tool(tool.tool_name)
       }
+      const failed = result.startsWith('Registration failed') || result.startsWith('Unregistration failed')
+      if (failed) log.error(`dsh-search-corpus: ${result}`)
 
-      if (settings) {
-        void settings.mutate('dsh-search-webui', [
-          { op: 'set', path: ['tools', String(index), 'registrationDiagnostic'], value: result },
-        ]).catch((error: unknown) => {
-          ctx.logger.error('dsh-search-webui: failed to write diagnostic', error)
-        })
-      }
+      writeDiagnostic([
+        { op: 'set', path: ['tools', String(index), 'registrationDiagnostic'], value: result },
+        ...(failed && toggleOn ? [{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: false }] : []),
+      ], 'registration diagnostic')
     }
 
     // Handle indexToggle changes: only false → true transitions initiate a build.
@@ -196,24 +216,31 @@ export function apply(ctx: Context, config: Config): void {
       if (!toggleOn) continue
 
       // Validate path_to_corpus exists and is a directory (webui responsibility).
+      // A file path must fail here — the provider would otherwise index an
+      // empty corpus and report success.
       let result: string
+      let failed = false
       try {
-        statSync(tool.path_to_corpus)
+        if (!statSync(tool.path_to_corpus).isDirectory()) {
+          throw new Error(`corpus path "${tool.path_to_corpus}" is not a directory`)
+        }
         const registry = ctx['search-engine-registry'] as SearchEngineRegistry
         const searchEngine = registry.getSearchEngine(tool.search_engine_id)
         const build = searchEngine.build_index(tool.path_to_corpus)
         result = build.diagnostic_msg
       } catch (err) {
-        result = err instanceof Error ? err.message : String(err)
+        failed = true
+        result = formatErrorChain(err)
+        log.error(
+          `dsh-search-corpus: index build failed for tool "${tool.tool_name}" `
+          + `(engine "${tool.search_engine_id}", corpus "${tool.path_to_corpus}"): ${result}`,
+        )
       }
 
-      if (settings) {
-        void settings.mutate('dsh-search-webui', [
-          { op: 'set', path: ['tools', String(index), 'indexDiagnostic'], value: result },
-        ]).catch((error: unknown) => {
-          ctx.logger.error('dsh-search-webui: failed to write index diagnostic', error)
-        })
-      }
+      writeDiagnostic([
+        { op: 'set', path: ['tools', String(index), 'indexDiagnostic'], value: result },
+        ...(failed ? [{ op: 'set', path: ['tools', String(index), 'indexToggle'], value: false }] : []),
+      ], 'index diagnostic')
     }
 
     previousTools = current

@@ -23,7 +23,11 @@
     "node": ">=24.9.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-error": ">=0.2.2-rc.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-error": ">=0.2.2-rc.1"
   },
   "scripts": {
     "build": "tsc -b tsconfig.json",

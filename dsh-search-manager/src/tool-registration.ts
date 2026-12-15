@@ -1,5 +1,5 @@
 import { type Context } from '@deepseek-ai/cordis'
-import { SearchEngine, SearchEngineRegistry, type ToolSetting } from '@quantification/dsh-search'
+import { SearchEngine, SearchEngineRegistry, formatErrorChain, type ToolSetting } from '@quantification/dsh-search'
 import { createSearchCorpusTool } from './toolDefinitionFactory.js'
 
 /**
@@ -30,6 +30,13 @@ export type SearchManagerContext = Context & {
 	/** Tools registry, injected by the plugin at mount time. */
 	tools: {
 		register: (tool: any) => void;
+	};
+	/** Cordis logger service ('dsh-search-corpus.manager' names the bundle logger). */
+	logger: {
+		(name?: string): { error: (...args: any[]) => void; warn: (...args: any[]) => void; info: (...args: any[]) => void };
+		error: (...args: any[]) => void;
+		warn: (...args: any[]) => void;
+		info: (...args: any[]) => void;
 	};
 }
 
@@ -96,6 +103,7 @@ export function register_tool(toolSetting: ToolSetting): string {
 		const searchCorpusTool = createSearchCorpusTool(corpusSearcher, {
 			name: toolSetting.tool_name,
 			description: toolSetting.tool_description,
+			logger: pluginCtx.logger('dsh-search-corpus.manager'),
 		});
 		const disposeTools = pluginCtx.tools.register(searchCorpusTool);
 
@@ -104,9 +112,14 @@ export function register_tool(toolSetting: ToolSetting): string {
 			tools: disposeTools,
 		});
 
+		pluginCtx.logger('dsh-search-corpus.manager').info(
+			`dsh-search-corpus: tool "${toolSetting.tool_name}" registered (engine "${toolSetting.search_engine_id}", corpus "${toolSetting.path_to_corpus}")`,
+		);
 		return `Tool "${toolSetting.tool_name}" registered (engine "${toolSetting.search_engine_id}").`;
 	} catch (err) {
-		return `Registration failed for "${toolSetting.tool_name}": ${err instanceof Error ? err.message : String(err)}`;
+		const message = `Registration failed for "${toolSetting.tool_name}": ${formatErrorChain(err)}`;
+		pluginCtx.logger('dsh-search-corpus.manager').error(message);
+		return message;
 	}
 }
 
@@ -126,8 +139,11 @@ export function unregister_tool(tool_name: string): string {
 		disposers.systemPrompt();
 		disposers.tools();
 		toolDisposers.delete(tool_name);
+		pluginCtx?.logger('dsh-search-corpus.manager').info(`dsh-search-corpus: tool "${tool_name}" unregistered`);
 		return `Tool "${tool_name}" unregistered successfully.`;
 	} catch (err) {
-		return `Unregistration failed for "${tool_name}": ${err instanceof Error ? err.message : String(err)}`;
+		const message = `Unregistration failed for "${tool_name}": ${formatErrorChain(err)}`;
+		pluginCtx?.logger('dsh-search-corpus.manager').error(message);
+		return message;
 	}
 }
