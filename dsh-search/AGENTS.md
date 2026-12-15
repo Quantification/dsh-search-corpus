@@ -36,7 +36,7 @@ From this directory, `npm run build` also works: npm adds every ancestor's `node
 
 This is a **contract / Service Definition** package, not an implementation:
 
-- Export types (`SearchRequest`, `SearchHit`, `SearchResult`), an abstract `SearchEngine`, the `SearchEngineFactory` interface, and the `SearchEngineRegistry` Cordis service class — no algorithms, no ranking, no indexing, no engine-specific client.
+- Export types (`SearchRequest`, `SearchHit`, `SearchResult`), an abstract `CorpusSearcher`, the `SearchEngine` interface, and the `SearchEngineRegistry` Cordis service class — no algorithms, no ranking, no indexing, no engine-specific client.
 - No runtime dependencies. `peerDependencies` is `@deepseek-ai/cordis` only; the host supplies it.
 - This package must not import or reference any search engine or provider implementation. Providers import the contract, never the reverse.
 - **This package now exports a Cordis plugin row (`name = 'dsh-search-registry'`, `inject = []`, `apply()`)** and mounts as plugin `dsh-search-registry`, providing `SearchEngineRegistry` under Cordis service id `search-engine-registry`. Providers (`dsh-lucivy`) and consumers (`dsh-search-manager`) discover engines through that registry instead of direct service registration.

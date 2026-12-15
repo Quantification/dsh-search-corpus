@@ -1,5 +1,5 @@
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
-import { SearchRequest, SearchHit, SearchResult, SearchEngine } from '@quantification/dsh-search'
+import { SearchRequest, SearchHit, SearchResult, CorpusSearcher } from '@quantification/dsh-search'
 import { Index } from 'lucivy'
 import { byteOffsetToLine, openOrBuildIndex, type Sidecar } from './indexing.js'
 
@@ -16,17 +16,17 @@ function throwIfAborted(signal: AbortSignal): void {
 }
 
 /**
- * Lucivy-backed search engine for `@quantification/dsh-search`.
+ * Lucivy-backed CorpusSearcher for `@quantification/dsh-search`.
  *
- * The engine owns a per-corpus-path lucivy index (built once, reused across
- * constructor calls) plus a sidecar that maps docId→path and caches per-file
- * raw lines, line-start byte offsets, and heading tables. `search` delegates
- * to lucivy (BM25, OR-per-word), maps byte-offset highlights back to raw-file
- * 1-based line coordinates, and returns hits deduped by `(path, heading)` in
- * descending relevance order.
+ * The CorpusSearcher owns a per-corpus-path lucivy index (built once, reused
+ * across constructor calls) plus a sidecar that maps docId→path and caches
+ * per-file raw lines, line-start byte offsets, and heading tables. `search`
+ * delegates to lucivy (BM25, OR-per-word), maps byte-offset highlights back to
+ * raw-file 1-based line coordinates, and returns hits deduped by
+ * `(path, heading)` in descending relevance order.
  */
-export class LucivySearchEngine extends SearchEngine {
-  /** Path to the corpus root this engine searches. */
+export class LucivyCorpusSearcher extends CorpusSearcher {
+  /** Path to the corpus root this CorpusSearcher searches. */
   public readonly path_to_corpus: string
 
   private index: Index

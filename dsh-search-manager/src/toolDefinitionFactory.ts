@@ -1,6 +1,6 @@
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
-import { SearchEngine, type SearchHit } from '@quantification/dsh-search'
+import { CorpusSearcher, type SearchHit } from '@quantification/dsh-search'
 
 /** Error raised by the adapter when the search engine is unavailable or fails. */
 class SearchCorpusError extends HarnessError {
@@ -16,14 +16,14 @@ class SearchCorpusError extends HarnessError {
  * coordinates (`start_line`/`end_line` match the harness `read` tool coordinate space).
  * The factory only owns tool registration, schema, agent I/O, and error mapping.
  *
- * @param engine  the Cordis-registered SearchEngine service instance
+ * @param searcher  the CorpusSearcher instance
  * @param query   the agent-supplied search query
  * @param exec    the execution context carrying the abort signal
  * @returns array of hit objects, each with `path`, `heading`, `start_line`, `end_line`, `snippet`
  * @throws {SearchCorpusError} if the engine's `search` method rejects
  */
-async function searchCorpus(engine: SearchEngine, query: string, exec: ToolRunContext): Promise<SearchHit[]> {
-	let result: SearchHit[] = await engine.search(
+async function searchCorpus(searcher: CorpusSearcher, query: string, exec: ToolRunContext): Promise<SearchHit[]> {
+	let result: SearchHit[] = await searcher.search(
 		{ query },
 		{ limit: 20, signal: exec.signal },
 	)
@@ -39,17 +39,17 @@ async function searchCorpus(engine: SearchEngine, query: string, exec: ToolRunCo
 /**
  * Build a ready-to-register `ToolDefinition` for corpus search.
  *
- * The caller (the manager plugin) supplies the `SearchEngine` instance plus the
+ * The caller (the manager plugin) supplies the `CorpusSearcher` instance plus the
  * tool name and description, then registers the returned definition via
  * `ctx.tools.register(...)`.
  *
- * @param engine  the SearchEngine instance to delegate retrieval to
+ * @param searcher  the CorpusSearcher instance to delegate retrieval to
  * @param options.name  stable tool name (e.g. `search_corpus`)
  * @param options.description  human-readable description sent to the model
  * @returns a registry-ready `ToolDefinition` (whatever `defineTool` returns)
  */
 export function createSearchCorpusTool(
-	engine: SearchEngine,
+	searcher: CorpusSearcher,
 	{ name, description }: { name: string; description: string },
 ) {
 	return defineTool({
@@ -82,7 +82,7 @@ export function createSearchCorpusTool(
 		async execute(args: { query: string }, exec: any) {
 			// args is strictly typed from the schema: { query: string }
 			// exec carries immutable identity + token; exec.signal is the operational field for cancellation
-			return await searchCorpus(engine, args.query, exec)
+			return await searchCorpus(searcher, args.query, exec)
 		}
 	})
 }

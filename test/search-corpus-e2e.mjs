@@ -21,8 +21,8 @@ import { apply as applySearchManager } from '../dsh-search-manager/lib/index.js'
 import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
 import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
 
-// Stub corpus path, resolved the same way LucivySearchEngine resolves it
-// (relative to dsh-lucivy/lib/lucivy-search-engine.js).
+// Stub corpus path, resolved the same way LucivyCorpusSearcher resolves it
+// (relative to dsh-lucivy/lib/lucivy-corpus-searcher.js).
 const STUB_PATH = new URL('../dsh-lucivy/tmp/stub/corpus-stub.md', import.meta.url).pathname
 const rawLines = readFileSync(STUB_PATH, 'utf-8').split('\n')
 if (rawLines.length > 0 && rawLines[rawLines.length - 1] === '') rawLines.pop()
@@ -60,8 +60,8 @@ function mockExec(query) {
 //
 // Mirrors production mounting order:
 //   dsh-search (registry service) -> dsh-search-manager (binds ctx)
-//   -> dsh-search-webui (subscribes to factory registrations, provides ready)
-//   -> dsh-lucivy (registers its factory; webui handler calls register_tool)
+//   -> dsh-search-webui (subscribes to SearchEngine registrations, provides ready)
+//   -> dsh-lucivy (registers its SearchEngine; webui handler calls register_tool)
 // ===========================================================================
 
 async function endToEndTest() {
@@ -123,7 +123,7 @@ async function endToEndTest() {
   }
   applyWebui(ctx, config)
 
-  // dsh-lucivy plugin role: register the 'lucivy' SearchEngineFactory.
+  // dsh-lucivy plugin role: register the 'lucivy' SearchEngine.
   // The webui registration handler above fires synchronously and registers
   // search_corpus via register_tool().
   applyLucivy(ctx)

@@ -1,7 +1,7 @@
 /**
  * Unit-level test for `dsh-search-corpus` without LLM and without Cordis.
  *
- * Calls `createSearchCorpusTool` directly with a mock SearchEngine, then drives
+ * Calls `createSearchCorpusTool` directly with a mock CorpusSearcher, then drives
  * `tool.execute()` as the DSH executor would. Tests the tool's execute path
  * (schema, args, error mapping) standalone.
  *
@@ -11,14 +11,14 @@
  */
 
 import assert from 'node:assert/strict'
-import { SearchEngine } from '../dsh-search/lib/index.js'
+import { CorpusSearcher } from '../dsh-search/lib/index.js'
 import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
 
 // ===========================================================================
-// 1. Mock SearchEngine (stand-in for dsh-lucivy's LucivySearchEngine)
+// 1. Mock CorpusSearcher (stand-in for dsh-lucivy's LucivyCorpusSearcher)
 // ===========================================================================
 
-class MockSearchEngine extends SearchEngine {
+class MockCorpusSearcher extends CorpusSearcher {
   path_to_corpus = '/mock/corpus'
 
   async search(input) {
@@ -65,8 +65,8 @@ function mockExec(query) {
 async function unitLevelTest() {
   console.log('=== Unit-level test: createSearchCorpusTool directly ===')
 
-  const engine = new MockSearchEngine()
-  const tool = createSearchCorpusTool(engine, {
+  const corpusSearcher = new MockCorpusSearcher()
+  const tool = createSearchCorpusTool(corpusSearcher, {
     name: 'search_corpus',
     description: 'Search the documentation corpus',
   })

@@ -6,7 +6,7 @@ nothing from any provider or engine.
 
 ## Normative contract
 
-The engine plugin's implementation of {@link SearchEngine.search} MUST satisfy:
+The engine plugin's implementation of {@link CorpusSearcher.search} MUST satisfy:
 
 - Hits MUST be returned in descending relevance order; array order is the
   relevance signal — no score is exposed.

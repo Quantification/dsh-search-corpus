@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { SearchEngine } from '@quantification/dsh-search'
-import { LucivySearchEngine } from '../src/lucivy-search-engine.ts'
+import { CorpusSearcher } from '@quantification/dsh-search'
+import { LucivyCorpusSearcher } from '../src/lucivy-corpus-searcher.ts'
 
-/** Directory containing testing.md — passed to LucivySearchEngine constructor. */
+/** Directory containing testing.md — passed to LucivyCorpusSearcher constructor. */
 const STUB_DIR = new URL('../tmp/stub', import.meta.url).pathname
 /** Absolute path of the stub corpus file. */
 const TESTING_PATH = new URL('../tmp/stub/testing.md', import.meta.url).pathname
@@ -90,8 +90,8 @@ function assertHitShape(hit) {
   assert.strictEqual(typeof hit.snippet, 'string', 'snippet must be a string')
 }
 
-/** Single engine instance shared by all tests (avoids index lock contention). */
-const engine = new LucivySearchEngine(STUB_DIR)
+/** Single CorpusSearcher instance shared by all tests (avoids index lock contention). */
+const corpusSearcher = new LucivyCorpusSearcher(STUB_DIR)
 
 let passed = 0
 let failed = 0
@@ -109,31 +109,31 @@ function test(name, fn) {
     })
 }
 
-async function runSearch(engine, query, opts = {}) {
-  return engine.search({ query }, { signal: new AbortController().signal, ...opts })
+async function runSearch(searcher, query, opts = {}) {
+  return searcher.search({ query }, { signal: new AbortController().signal, ...opts })
 }
 
 console.log(
-  `\nSearch contract compliance tests for LucivySearchEngine\nCorpus: ${TESTING_PATH} (${totalLines} raw lines)\n`
+  `\nSearch contract compliance tests for LucivyCorpusSearcher\nCorpus: ${TESTING_PATH} (${totalLines} raw lines)\n`
 )
 
-// ── Contract: SearchEngine is abstract (cannot be directly instantiated) ──
-await test('SearchEngine abstract class cannot be directly instantiated', () => {
+// ── Contract: CorpusSearcher is abstract (cannot be directly instantiated) ──
+await test('CorpusSearcher abstract class cannot be directly instantiated', () => {
   // TypeScript `abstract` is compile-time; at runtime we verify the abstract
   // method is not implemented on the base prototype.
-  assert.strictEqual(typeof SearchEngine.prototype.search, 'undefined')
+  assert.strictEqual(typeof CorpusSearcher.prototype.search, 'undefined')
 })
 
 // ── Contract: path_to_corpus is set to the corpus root ──
 await test('path_to_corpus equals the constructor corpus-root argument', () => {
   
-  assert.strictEqual(engine.path_to_corpus, STUB_DIR)
+  assert.strictEqual(corpusSearcher.path_to_corpus, STUB_DIR)
 })
 
 // ── Contract: hits are returned in descending relevance order; no score exposed ──
 await test('hits contain no score/rank/relevance property (array order is the signal)', async () => {
   
-  const results = await runSearch(engine, 'Testing policy')
+  const results = await runSearch(corpusSearcher, 'Testing policy')
   for (const hit of results) {
     assert.ok(!('score' in hit), `hit at ${hit.start_line} exposes 'score'`)
     assert.ok(!('rank' in hit), `hit at ${hit.start_line} exposes 'rank'`)
@@ -142,15 +142,15 @@ await test('hits contain no score/rank/relevance property (array order is the si
 })
 
 await test('same query twice returns identical array order (deterministic)', async () => {
-  const a = await runSearch(engine, 'Tiers')
-  const b = await runSearch(engine, 'Tiers')
+  const a = await runSearch(corpusSearcher, 'Tiers')
+  const b = await runSearch(corpusSearcher, 'Tiers')
   assert.deepStrictEqual(a, b)
 })
 
 // ── Contract: hits deduped by (path, heading) ──
 await test('no duplicate (path, heading) pairs in results', async () => {
   
-  const results = await runSearch(engine, 'Snapshot')
+  const results = await runSearch(corpusSearcher, 'Snapshot')
   const keys = results.map((h) => `${h.path}|${h.heading}`)
   assert.strictEqual(new Set(keys).size, keys.length)
 })
@@ -158,7 +158,7 @@ await test('no duplicate (path, heading) pairs in results', async () => {
 // ── Contract: start_line/end_line are 1-based, inclusive, raw-file coordinates ──
 await test('every hit has start_line >= 1, end_line >= start_line, end_line <= total raw lines', async () => {
   
-  const results = await runSearch(engine, 'verification')
+  const results = await runSearch(corpusSearcher, 'verification')
   for (const hit of results) {
     assert.ok(hit.start_line >= 1, `start_line ${hit.start_line} < 1`)
     assert.ok(hit.end_line >= hit.start_line, `end_line ${hit.end_line} < start_line ${hit.start_line}`)
@@ -172,7 +172,7 @@ await test('every hit has start_line >= 1, end_line >= start_line, end_line <= t
 // ── Contract: path is directly usable as file_path for the harness read tool and resolves under corpus root ──
 await test('every hit path resolves under corpus root', async () => {
   
-  const results = await runSearch(engine, 'cordis')
+  const results = await runSearch(corpusSearcher, 'cordis')
   const sep = '/'
   for (const hit of results) {
     assert.ok(
@@ -185,7 +185,7 @@ await test('every hit path resolves under corpus root', async () => {
 // ── Contract: snippet is a verbatim contiguous substring of raw[start_line..end_line] ──
 await test('snippet is verbatim substring(s) of raw lines [start_line..end_line]', async () => {
   
-  const results = await runSearch(engine, 'real implementation')
+  const results = await runSearch(corpusSearcher, 'real implementation')
   for (const hit of results) {
     assert.ok(
       snippetIsValid(hit.snippet, rawRange(hit.start_line, hit.end_line)),
@@ -197,7 +197,7 @@ await test('snippet is verbatim substring(s) of raw lines [start_line..end_line]
 // ── Contract: heading is nearest enclosing heading of start_line; "" when none ──
 await test('heading equals nearest enclosing heading at/before start_line', async () => {
   
-  const results = await runSearch(engine, 'MockAdapter')
+  const results = await runSearch(corpusSearcher, 'MockAdapter')
   for (const hit of results) {
     const expected = nearestHeadingAtOrBefore(rawLines, hit.start_line)
     assert.strictEqual(
@@ -214,7 +214,7 @@ await test('empty or whitespace-only query is rejected (throws)', async () => {
   for (const query of ['', '   ']) {
     let threw = false
     try {
-      await runSearch(engine, query)
+      await runSearch(corpusSearcher, query)
     } catch {
       threw = true
     }
@@ -225,29 +225,29 @@ await test('empty or whitespace-only query is rejected (throws)', async () => {
 // ── Contract: no matches => return [], not an error ──
 await test('valid query with no matches returns [] (not an error)', async () => {
   
-  const results = await runSearch(engine, 'zzzqwerty-nonexistent-placeholder')
+  const results = await runSearch(corpusSearcher, 'zzzqwerty-nonexistent-placeholder')
   assert.deepStrictEqual(results, [], 'expected empty array for a query with no matches')
 })
 
 // ── Contract: default result cap limit = 20 ──
 await test('default result cap is <= 20 when opts.limit omitted', async () => {
   
-  const results = await runSearch(engine, 'policy')
+  const results = await runSearch(corpusSearcher, 'policy')
   assert.ok(results.length <= 20, `default cap exceeded: ${results.length} hits`)
 })
 
 // ── Contract: custom limit respected ──
 await test('opts.limit caps hits; limit: 0 returns []; large limit returns all', async () => {
   
-  const uncapped = await runSearch(engine, 'keyless')
+  const uncapped = await runSearch(corpusSearcher, 'keyless')
 
-  const limited = await runSearch(engine, 'keyless', { limit: 2 })
+  const limited = await runSearch(corpusSearcher, 'keyless', { limit: 2 })
   assert.ok(limited.length <= 2, `limit=2 exceeded: ${limited.length} hits`)
 
-  const zero = await runSearch(engine, 'keyless', { limit: 0 })
+  const zero = await runSearch(corpusSearcher, 'keyless', { limit: 0 })
   assert.deepStrictEqual(zero, [], 'limit=0 should return []')
 
-  const large = await runSearch(engine, 'keyless', { limit: 100000 })
+  const large = await runSearch(corpusSearcher, 'keyless', { limit: 100000 })
   assert.deepStrictEqual(large, uncapped, 'large limit should return all hits')
 })
 
@@ -256,7 +256,7 @@ await test('keyword queries return hits covering the lines where the keywords oc
   
   const keywords = ['Testing policy', 'Tiers', 'vitest', 'Coverage gate', 'Real-API e2e']
   for (const keyword of keywords) {
-    const results = await runSearch(engine, keyword)
+    const results = await runSearch(corpusSearcher, keyword)
     assert.ok(results.length >= 1, `keyword ${JSON.stringify(keyword)} returned no hits`)
     const keywordLine = findLineContaining(rawLines, keyword)
     assert.ok(keywordLine > 0, `keyword ${JSON.stringify(keyword)} not found in corpus`)
@@ -275,7 +275,7 @@ await test('heading query returns a hit starting on that heading line with that 
   const keyword = 'Testing policy'
   const headingLine = findLineContaining(rawLines, keyword)
   assert.ok(headingLine > 0, `heading ${JSON.stringify(keyword)} not found in corpus`)
-  const results = await runSearch(engine, keyword)
+  const results = await runSearch(corpusSearcher, keyword)
   assert.ok(results.length >= 1)
   const hasExactHit = results.some(
     (h) => h.start_line === headingLine && h.heading === keyword
@@ -290,7 +290,7 @@ await test('heading query returns a hit starting on that heading line with that 
 await test('search accepts an AbortSignal without crashing', async () => {
   
   const controller = new AbortController()
-  const results = await runSearch(engine, 'Testing policy', { signal: controller.signal })
+  const results = await runSearch(corpusSearcher, 'Testing policy', { signal: controller.signal })
   assert.ok(Array.isArray(results), 'result is not an array')
 })
 
@@ -300,7 +300,7 @@ await test('pre-aborted signal is rejected with an AbortError (name === "AbortEr
   let threw = false
   let errName = ''
   try {
-    await runSearch(engine, 'Testing policy', { signal: controller.signal })
+    await runSearch(corpusSearcher, 'Testing policy', { signal: controller.signal })
   } catch (err) {
     threw = true
     errName = err instanceof Error ? err.name : ''

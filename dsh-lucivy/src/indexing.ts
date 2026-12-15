@@ -30,6 +30,7 @@ export function indexExists(indexPath: string): boolean {
   try {
     readFileSync(join(indexPath, '_shard_config.json'), 'utf-8')
     readFileSync(join(indexPath, 'adapter-sidecar.json'), 'utf-8')
+    readFileSync(join(indexPath, 'dsh-lucivy.meta.json'), 'utf-8')
     return true
   } catch {
     return false

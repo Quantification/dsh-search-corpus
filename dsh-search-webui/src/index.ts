@@ -1,7 +1,7 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import { statSync } from 'node:fs'
-import { SearchEngineFactory, SEFactoriesRegistry, type ToolSetting } from '@quantification/dsh-search'
+import { SearchEngine, SearchEngineRegistry, type ToolSetting } from '@quantification/dsh-search'
 import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 import { DEFAULT_TOOLS } from './defaultTools.js'
 
@@ -61,7 +61,7 @@ declare module '@deepseek-ai/cordis' {
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
   }
   interface Context {
-    'search-engine-registry': SEFactoriesRegistry
+    'search-engine-registry': SearchEngineRegistry
   }
 }
 
@@ -124,17 +124,17 @@ function onToggleChange(
  */
 export function apply(ctx: Context, config: Config): void {
   const settings = ctx.get('settings') as SettingsService | undefined
-  const registry = ctx['search-engine-registry'] as SEFactoriesRegistry
+  const registry = ctx['search-engine-registry'] as SearchEngineRegistry
 
   // Subscribe to factory registrations before signalling readiness. Providers
   // (dsh-lucivy) are gated on dsh-search-webui-ready, which we provide after
   // this subscription, so no factory can register before the handler is set.
-  registry.setOnSEFRegistrationHandler((factory: SearchEngineFactory): void => {
+  registry.setOnSearchEngineRegistrationHandler((searchEngine: SearchEngine): void => {
     const tools = config.tools.get()
     for (let i = 0; i < tools.length; i++) {
       const tool = tools[i]
       if (!tool || !tool.registrationToggle) continue
-      if (tool.search_engine_id !== factory.search_engine_id) continue
+      if (tool.search_engine_id !== searchEngine.search_engine_id) continue
 
       const result = register_tool(tool)
 
@@ -199,9 +199,9 @@ export function apply(ctx: Context, config: Config): void {
       let result: string
       try {
         statSync(tool.path_to_corpus)
-        const registry = ctx['search-engine-registry'] as SEFactoriesRegistry
-        const factory = registry.getSEFactory(tool.search_engine_id)
-        const build = factory.build_index(tool.path_to_corpus)
+        const registry = ctx['search-engine-registry'] as SearchEngineRegistry
+        const searchEngine = registry.getSearchEngine(tool.search_engine_id)
+        const build = searchEngine.build_index(tool.path_to_corpus)
         result = build.diagnostic_msg
       } catch (err) {
         result = err instanceof Error ? err.message : String(err)

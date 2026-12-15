@@ -365,26 +365,36 @@ Non-insert patches require an exact `name` match; if the name differs, the patch
 
 ## Service Isolation and `corpus-search-engine`
 
-`dsh-lucivy/src/index.ts`:
+## Service Isolation and `search-engine-registry`
+
+`dsh-search/src/index.ts` mounts as Cordis plugin `dsh-search-registry` and provides Cordis service `SearchEngineRegistry` under service id `search-engine-registry`:
 
 ```ts
-export const name = 'dsh-lucivy'
-export const inject = []
-
-export function apply(ctx: any): void {
-  new LucivySearchService(ctx)
+export function apply(ctx: Context): void {
+  new SearchEngineRegistry(ctx)
 }
 ```
 
-`LucivySearchService extends SearchEngine`, and `SearchEngine extends Service`. The `Service` constructor calls:
+`SearchEngineRegistry extends Service` and the `Service` constructor calls:
 
 ```ts
 self.ctx.reflect.provide(name, self, this[symbols.check])
 ```
 
-So `corpus-search-engine` is registered via Cordis `reflect.provide`. Because `dsh-search` group isolates `corpus-search-engine`, the symbol is scope-specific (`#dsh-search`). `dsh-search-manager` reads `ctx["corpus-search-engine"]` under the same scope, so resolution succeeds.
+So `search-engine-registry` is registered via Cordis `reflect.provide`. Because `dsh-search` group isolates `search-engine-registry`, the symbol is scope-specific (`#dsh-search`). Providers (`dsh-lucivy`) and consumers (`dsh-search-manager`) inject `search-engine-registry` under the same scope, so resolution succeeds.
 
-`reflect.provide` throws if the name is already provided in the same scope (`service "X" has been registered at ...`). This means two bundles cannot both provide `corpus-search-engine` inside the same isolation scope without conflict — a form of singleton enforcement per scope.
+`dsh-lucivy/src/index.ts` injects `search-engine-registry` and registers its `LucivySearchEngine` (which implements `SearchEngine`) in `apply()`:
+
+```ts
+export function apply(ctx: Context): void {
+  const registry = ctx['search-engine-registry']
+  registry.register(new LucivySearchEngine())
+}
+```
+
+`LucivyCorpusSearcher extends CorpusSearcher` is the per-corpus searcher instance created by `LucivySearchEngine.create(path_to_corpus)`; it owns the lucivy index, ranking, snippets, headings, and raw-line coordinates.
+
+`reflect.provide` throws if the name is already provided in the same scope (`service "X" has been registered at ...`). This means two bundles cannot both provide `search-engine-registry` inside the same isolation scope without conflict — a form of singleton enforcement per scope.
 
 ---
 

@@ -18,7 +18,7 @@ A `ToolDefinition` returned by `defineTool` exposes `execute(args, exec)`. The t
 ```ts
 import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
 
-class MockSearchEngine extends SearchEngine {
+class MockCorpusSearcher extends CorpusSearcher {
   path_to_corpus = '/mock/corpus'
 
   async search(input) {
@@ -64,9 +64,9 @@ The runnable version of this unit test lives in `test/search-corpus-unit.mjs`.
 
 ### Level 2 — End-to-end: Cordis plugin chain
 
-The `search_corpus` tool is registered by Cordis plugin `dsh-search-manager` (`inject: ['tools', 'systemPrompt', 'search-engine-registry']`). It delegates to a `SearchEngine` obtained from the `SearchEngineRegistry` Cordis service, which is populated by provider `dsh-lucivy` registering its `SearchEngineFactory`.
+The `search_corpus` tool is registered by Cordis plugin `dsh-search-manager` (`inject: ['tools', 'systemPrompt', 'search-engine-registry']`). It delegates to a `CorpusSearcher` obtained from the `SearchEngineRegistry` Cordis service, which is populated by provider `dsh-lucivy` registering its `SearchEngine`.
 
-**Important:** `dsh-search-manager`'s `apply()` binds the Cordis context (write-once) and signals `dsh-search-manager-ready`. Tool registration is driven on-demand by the WebUI "register tool" toggle via `register_tool()`, invoked from `dsh-search-webui`'s factory-registration handler.
+**Important:** `dsh-search-manager`'s `apply()` binds the Cordis context (write-once) and signals `dsh-search-manager-ready`. Tool registration is driven on-demand by the WebUI "register tool" toggle via `register_tool()`, invoked from `dsh-search-webui`'s SearchEngine-registration handler.
 
 The end-to-end test mirrors the real plugin chain in dependency order:
 
@@ -75,17 +75,17 @@ The end-to-end test mirrors the real plugin chain in dependency order:
 3. Call `dsh-search-manager`'s `apply()` with minimal `tools`/`systemPrompt` stand-ins (binds context, signals ready).
 4. Call `dsh-search-webui`'s `apply(ctx, config)` with a minimal config whose
    `tools.get()` returns the tool settings array (the "register tool" toggle for
-   `search_corpus` is on, wired to `'lucivy'`). This subscribes to factory
+   `search_corpus` is on, wired to `'lucivy'`). This subscribes to SearchEngine
    registrations and signals `dsh-search-webui-ready`; dsh-lucivy is gated on
-   that service, so no factory can register before the handler is set.
-5. Call `dsh-lucivy`'s `apply(ctx)` → registers the `lucivy` `SearchEngineFactory`
+   that service, so no SearchEngine can register before the handler is set.
+5. Call `dsh-lucivy`'s `apply(ctx)` → registers the `lucivy` `SearchEngine`
    → the webui registration handler fires synchronously → `register_tool` is
    invoked → `search_corpus` gets registered end-to-end.
 6. Retrieve the registered `search_corpus` tool and call `tool.execute()` directly.
 
 ```ts
 import { Context } from '@deepseek-ai/cordis'
-import { SearchEngine, SearchEngineRegistry } from '../dsh-search/lib/index.js'
+import { CorpusSearcher, SearchEngineRegistry } from '../dsh-search/lib/index.js'
 import { apply as applySearchManager } from '../dsh-search-manager/lib/index.js'
 import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
 import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
@@ -193,6 +193,6 @@ All tests passed.
 ## References
 
 - Cordis tutorial "7. Into the harness": `ctx.tools.register()` + `ctx.tools.execute()` / `tool.execute()` without a model.
-- `@quantification/dsh-search`: `SearchEngine`, `SearchEngineRegistry`, `SearchRequest`, `SearchHit` contract.
+- `@quantification/dsh-search`: `CorpusSearcher`, `SearchEngineRegistry`, `SearchRequest`, `SearchHit` contract.
 - `@quantification/dsh-search-manager`: `createSearchCorpusTool` factory, `apply()` plugin entry, `register_tool()` on-demand registration.
-- `@quantification/dsh-lucivy`: `LucivySearchEngine` stub engine provider.
+- `@quantification/dsh-lucivy`: `LucivyCorpusSearcher` CorpusSearcher provider.

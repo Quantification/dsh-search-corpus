@@ -1,5 +1,5 @@
-import { LucivySearchEngine } from './lucivy-search-engine.js'
-import { SearchEngineFactory, SearchEngine, IndexBuildResult, SEFactoriesRegistry } from '@quantification/dsh-search'
+import { LucivyCorpusSearcher } from './lucivy-corpus-searcher.js'
+import { SearchEngine, CorpusSearcher, IndexBuildResult, SearchEngineRegistry } from '@quantification/dsh-search'
 import { type Context } from '@deepseek-ai/cordis'
 import { buildIndex, defaultIndexPath, indexExists, readIndexCreationTime } from './indexing.js'
 
@@ -8,17 +8,17 @@ export const inject = ['search-engine-registry', 'dsh-search-webui-ready']
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    'search-engine-registry': SEFactoriesRegistry
+    'search-engine-registry': SearchEngineRegistry
   }
 }
 
 /**
- * Lucivy search engine factory. Owns the index lifecycle: `build_index`
+ * Lucivy search engine. Owns the index lifecycle: `build_index`
  * validates/reuses/builds the on-disk index and returns its path, creation
  * timestamp, and diagnostic; `create` ensures the index exists before
- * constructing the SearchEngine instance.
+ * constructing the CorpusSearcher instance.
  */
-class LucivySearchEngineFactory implements SearchEngineFactory {
+class LucivySearchEngine implements SearchEngine {
   readonly search_engine_id = 'lucivy'
   readonly name = 'Lucivy'
   readonly description = 'Lucivy search engine adapter for @quantification/dsh-search-corpus package bundle'
@@ -62,24 +62,24 @@ class LucivySearchEngineFactory implements SearchEngineFactory {
     }
   }
 
-  /** Create a SearchEngine instance; the index is ensured to exist first. */
-  create(path_to_corpus: string): SearchEngine {
+  /** Create a CorpusSearcher instance; the index is ensured to exist first. */
+  create(path_to_corpus: string): CorpusSearcher {
     this.build_index(path_to_corpus)
     const indexPath = defaultIndexPath(path_to_corpus)
-    return new LucivySearchEngine(path_to_corpus, { indexPath })
+    return new LucivyCorpusSearcher(path_to_corpus, { indexPath })
   }
 }
 
 /**
- * Register the `lucivy` search engine factory with the SearchEngineRegistry.
+ * Register the `lucivy` search engine with the SearchEngineRegistry.
  *
  * dsh-search creates the `search-engine-registry` service at mount; this plugin
- * injects it and registers its factory so consumers can discover and instantiate
- * the Lucivy search engine.
+ * injects it and registers its search engine so consumers can discover and
+ * instantiate the Lucivy search engine.
  *
- * @param ctx - the Cordis context to register the factory in.
+ * @param ctx - the Cordis context to register the search engine in.
  */
 export function apply(ctx: Context): void {
   const registry = ctx['search-engine-registry']
-  registry.register(new LucivySearchEngineFactory())
+  registry.register(new LucivySearchEngine())
 }
