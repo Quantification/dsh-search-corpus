@@ -15,7 +15,7 @@ export const inject = [];
  * @param ctx - the Cordis context to register the service in.
  */
 export function apply(ctx: Context): void {
-  new SearchEngineRegistry(ctx);
+  new SEFactoriesRegistry(ctx);
 }
 
 /**
@@ -118,7 +118,7 @@ export interface SearchEngineFactory {
  * Providers register their factory during `apply(ctx)`; consumers inject this
  * service to discover available engines and instantiate them.
  */
-export class SearchEngineRegistry extends Service {
+export class SEFactoriesRegistry extends Service {
   private readonly factories = new Map<string, SearchEngineFactory>()
   private onRegistrationHandler?: (factory: SearchEngineFactory) => void
 
@@ -142,7 +142,7 @@ export class SearchEngineRegistry extends Service {
 
   /** Look up a factory by stable id. Returns the SearchEngineFactory; instantiation
    * of the SearchEngine (via create(path_to_corpus)) is the caller's responsibility. */
-  getEngine(search_engine_id: string): SearchEngineFactory {
+  getSEFactory(search_engine_id: string): SearchEngineFactory {
     const factory = this.factories.get(search_engine_id)
     if (!factory) {
       throw new Error(`No SearchEngineFactory registered with search_engine_id "${search_engine_id}"`)

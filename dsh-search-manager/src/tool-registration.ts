@@ -1,5 +1,5 @@
 import { type Context } from '@deepseek-ai/cordis'
-import { SearchEngineFactory, SearchEngineRegistry, type ToolSetting } from '@quantification/dsh-search'
+import { SearchEngineFactory, SEFactoriesRegistry, type ToolSetting } from '@quantification/dsh-search'
 import { createSearchCorpusTool } from './toolDefinitionFactory.js'
 
 /**
@@ -9,7 +9,7 @@ import { createSearchCorpusTool } from './toolDefinitionFactory.js'
  */
 declare module '@deepseek-ai/cordis' {
 	interface Context {
-		'search-engine-registry': SearchEngineRegistry;
+		'search-engine-registry': SEFactoriesRegistry;
 	}
 }
 
@@ -82,7 +82,7 @@ export function register_tool(toolSetting: ToolSetting): string {
 
 	try {
 		const registry = pluginCtx['search-engine-registry']
-		const factory = registry.getEngine(toolSetting.search_engine_id)
+		const factory = registry.getSEFactory(toolSetting.search_engine_id)
 		const engine = factory.create(toolSetting.path_to_corpus)
 		if (!engine || typeof engine.search !== 'function') {
 			throw new Error(`SearchEngineFactory "${toolSetting.search_engine_id}" did not return a valid SearchEngine`)

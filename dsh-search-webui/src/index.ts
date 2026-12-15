@@ -1,6 +1,6 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
-import { SearchEngineFactory, SearchEngineRegistry, type ToolSetting } from '@quantification/dsh-search'
+import { SearchEngineFactory, SEFactoriesRegistry, type ToolSetting } from '@quantification/dsh-search'
 import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 import { DEFAULT_TOOLS } from './defaultTools.js'
 
@@ -60,7 +60,7 @@ declare module '@deepseek-ai/cordis' {
     'loader/volatile-update'(paths: readonly (readonly string[])[]): void
   }
   interface Context {
-    'search-engine-registry': SearchEngineRegistry
+    'search-engine-registry': SEFactoriesRegistry
   }
 }
 
@@ -123,7 +123,7 @@ function onToggleChange(
  */
 export function apply(ctx: Context, config: Config): void {
   const settings = ctx.get('settings') as SettingsService | undefined
-  const registry = ctx['search-engine-registry'] as SearchEngineRegistry
+  const registry = ctx['search-engine-registry'] as SEFactoriesRegistry
 
   // Subscribe to factory registrations before signalling readiness. Providers
   // (dsh-lucivy) are gated on dsh-search-webui-ready, which we provide after

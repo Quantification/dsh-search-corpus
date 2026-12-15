@@ -1,5 +1,5 @@
 import { LucivySearchEngine } from './lucivy-search-engine.js'
-import { SearchEngineFactory, SearchEngine, SearchEngineRegistry } from '@quantification/dsh-search'
+import { SearchEngineFactory, SearchEngine, SEFactoriesRegistry } from '@quantification/dsh-search'
 import { type Context } from '@deepseek-ai/cordis'
 
 export const name = 'dsh-lucivy'
@@ -7,7 +7,7 @@ export const inject = ['search-engine-registry', 'dsh-search-webui-ready']
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    'search-engine-registry': SearchEngineRegistry
+    'search-engine-registry': SEFactoriesRegistry
   }
 }
 
