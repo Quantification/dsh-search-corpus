@@ -93,9 +93,11 @@ export interface ToolSetting {
 }
 
 /**
- * Factory that creates a {@link SearchEngine} instance bound to a Cordis context.
+ *  Abstracts away search engine implementation and adapts its API to the one used in this bundle.
+ *  
+ * Creates a {@link SearchEngine} instance bound to a Cordis context and to a specific texts corpus directory (uses index behind the scene).
  *
- * Providers export a factory implementation so that consumers can discover and
+ * Consumers can discover and
  * instantiate search engines without depending on their concrete classes.
  */
 export interface SearchEngineFactory {
