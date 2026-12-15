@@ -140,17 +140,14 @@ export class SearchEngineRegistry extends Service {
     this.onRegistrationHandler = handler
   }
 
-  /** Look up a factory by stable id and instantiate a SearchEngine. */
-  getEngine(search_engine_id: string, path_to_corpus: string): SearchEngine {
+  /** Look up a factory by stable id. Returns the SearchEngineFactory; instantiation
+   * of the SearchEngine (via create(path_to_corpus)) is the caller's responsibility. */
+  getEngine(search_engine_id: string): SearchEngineFactory {
     const factory = this.factories.get(search_engine_id)
     if (!factory) {
       throw new Error(`No SearchEngineFactory registered with search_engine_id "${search_engine_id}"`)
     }
-    const engine = factory.create(path_to_corpus)
-    if (!engine || typeof engine.search !== 'function') {
-      throw new Error(`SearchEngineFactory "${search_engine_id}" did not return a valid SearchEngine`)
-    }
-    return engine
+    return factory
   }
 }
 
