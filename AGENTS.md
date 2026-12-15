@@ -9,42 +9,43 @@ DSH Cordis bundle providing full-text search over a local text corpus.
 
 ## Project goal
 
-An npm-workspace monorepo (root bundle + 4 member packages) inside one git root. The repository root (`dsh-search-corpus`) and `.git/` are unchanged.
+Two published npm units inside one git root / npm-workspace monorepo: the bundle package at the repository root and the seam package in `dsh-search/`. The repository root (`dsh-search-corpus`) and `.git/` are unchanged.
 
-The root package is codeless (no `main`/`types`/`peerDependencies`); its only runtime artifact is `cordis.patch.yml`, which inserts Cordis plugin rows into a host profile. Everything else is implemented by the workspace member packages.
+The root package is the installable bundle: it owns `cordis.patch.yml`, `client.js`, `locale/` display metadata, and the subpath Cordis plugins under `src/` (`manager`, `webui`, `lucivy`). It declares the seam package as an ordinary dependency (the bundle is the guarantor that the seam is present in the profile); future external engine bundles instead peer-depend on the seam.
 
-## Architecture (5 packages)
+## Architecture (2 published packages)
 
-- **(root)** — `@quantification/dsh-search-corpus`: Cordis bundle root; owns `cordis.patch.yml` and `locale/` display metadata.
-- **`dsh-search/`** — `@quantification/dsh-search`: Contract + registry host: `SearchRequest`, `SearchHit`, `SearchResult`, abstract `CorpusSearcher`, `SearchEngine`, and Cordis service `SearchEngineRegistry` (`dsh-search-registry`).
-- **`dsh-search-manager/`** — `@quantification/dsh-search-manager`: Consumer: Cordis plugin `dsh-search-manager` registering `search_corpus`; injects `search-engine-registry`, looks up a SearchEngine by `search_engine_id`, instantiates a CorpusSearcher and delegates `search` to it.
-- **`dsh-lucivy/`** — `@quantification/dsh-lucivy`: Provider: Cordis plugin `dsh-lucivy`; `LucivyCorpusSearcher` extends `CorpusSearcher`; injects `search-engine-registry` and `dsh-search-webui-ready`, and registers its `LucivySearchEngine` in `apply()`.
-- **`dsh-search-webui/`** — `@quantification/dsh-search-webui`: Host: Cordis plugin `dsh-search-webui`; owns the editable list of tool settings (`Config.tools`), drives per-tool "register tool" toggles, subscribes to `SearchEngineRegistry` SearchEngine-registration events, and provides `dsh-search-webui-ready` after subscribing.
+- **(root)** — `@quantification/dsh-search-corpus`: Cordis bundle package. Its patch inserts the seam plugin row plus its own subpath plugins: `./manager` (Cordis plugin `dsh-search-manager`: registering `search_corpus`; injects `search-engine-registry`, looks up a SearchEngine by `search_engine_id`, instantiates a CorpusSearcher and delegates `search` to it), `./webui` (Cordis plugin `dsh-search-webui`: owns the editable list of tool settings (`Config.tools`), drives per-tool "register tool" toggles, subscribes to `SearchEngineRegistry` SearchEngine-registration events, provides `dsh-search-webui-ready` after subscribing; browser half is root `client.js`), and `./lucivy` (Cordis plugin `dsh-lucivy`: the default provider; `LucivyCorpusSearcher` extends `CorpusSearcher`; injects `search-engine-registry` and `dsh-search-webui-ready`, registers its `LucivySearchEngine` in `apply()`). Bundle-internal shared DTOs (including `ToolSetting`) live in `src/shared/`.
+- **`dsh-search/`** — `@quantification/dsh-search`: Seam package: `SearchRequest`, `SearchHit` (with optional `SearchContext`), `SearchResult`, abstract `CorpusSearcher`, `SearchEngine`, error-code constants and `OperationOutcome`, the bundle log exporter (`src/logging.ts`), and Cordis service `SearchEngineRegistry` (`dsh-search-registry`). It contains no settings/UI DTOs, ranking, or indexing logic.
 
 ## Contract split
 
 `@quantification/dsh-search` owns Cordis service SearchEngineRegistry (dsh-search-registry), defines the boundary and depends on neither provider nor consumer:
-- **Providers** (`dsh-lucivy`) implement `CorpusSearcher.search`, inject `search-engine-registry`, and register a `SearchEngine` in `apply()`.
-- **Consumers** (`dsh-search-manager`) inject `search-engine-registry`, look up a `SearchEngine` by `search_engine_id`, instantiate a `CorpusSearcher`, and turn a model's `search_corpus` call into a contract request delegated to `corpusSearcher.search`.
+- **Providers** (the in-bundle lucivy engine in `src/lucivy/`, and future external engine bundles) implement `CorpusSearcher.search`, inject `search-engine-registry`, and register a `SearchEngine` in `apply()`. External engines peer-depend on the seam package.
+- **Consumers** (the bundle manager plugin in `src/manager/`) inject `search-engine-registry`, look up a `SearchEngine` by `search_engine_id`, instantiate a `CorpusSearcher`, and turn a model's `search_corpus` call into a contract request delegated to `corpusSearcher.search`.
 
-The dependency arrow always points into `dsh-search`: `dsh-lucivy → dsh-search` and `dsh-search-manager → dsh-search`. `dsh-search` must never import a provider or contain ranking/indexing logic.
+The dependency arrow always points into `dsh-search`: bundle subpath plugins import the seam by package name (`@quantification/dsh-search`), never by relative path into `dsh-search/` — that is what keeps exactly one seam module instance shared with the loader-mounted registry plugin. `dsh-search` must never import a provider, the bundle, or contain ranking/indexing logic.
 
 ## Package dependency conventions
 
 Host-shared built-in DSH packages (e.g. `@deepseek-ai/dsh-tools`) are declared in
 `peerDependencies`, supplied by the DSH host at runtime, and mirrored in
-`devDependencies` for local development — never in `dependencies`.
+`devDependencies` for local development — never in `dependencies`. The one
+exception by design: `@quantification/dsh-search` (the seam) is a regular
+`dependencies` entry of the bundle package, which guarantees its presence in
+the profile; external engine packages peer-depend on it instead.
 
 ## Build and test
 
 Run from the repository root only:
 
 ```bash
-npm run build --workspaces --if-present   # tsc -b tsconfig.json (project references)
-npm test  --workspaces --if-present
+npm run build        # tsc -b tsconfig.json (root bundle project references the seam)
+npm test             # root suites: e2e + unit + lifecycle + client
+npm run test:lucivy  # lucivy contract suite (separate; not in the root chain yet)
 ```
 
-Each package compiles TypeScript from `src/` to `lib/`; `lib/` is a build artifact and is not committed. Do not run `npm install` from inside a package directory.
+Each published unit compiles TypeScript from `src/` to `lib/` (bundle subpaths compile to `lib/manager`, `lib/webui`, `lib/lucivy`); `lib/` is a build artifact and is not committed. Do not run `npm install` from inside `dsh-search/`.
 
 DSH add (strictly from the root dir):
 
@@ -61,11 +62,11 @@ dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
 
 ## Cordis / DSH conventions
 
-- Root `package.json` declares `dsh.bundle.patch: "./cordis.patch.yml"` and the `workspaces` list.
-- `cordis.patch.yml` inserts plugin rows `dsh-search-registry` (`@quantification/dsh-search`), `dsh-search-manager` (`@quantification/dsh-search-manager`), and `dsh-lucivy` (`@quantification/dsh-lucivy`, inserted into the `search-engines` group via `dsh-lucivy/cordis.patch.yml`); each row id matches its plugin's `export const name`.
+- Root `package.json` declares `dsh.bundle.patch: "./cordis.patch.yml"`, the `dsh.client` inject list, and the `workspaces` list (`["dsh-search"]`).
+- `cordis.patch.yml` inserts plugin rows `dsh-search-corpus` (`@quantification/dsh-search-corpus` — the minimal root plugin in `src/index.ts`, whose job is anchoring `dsh.client` discovery: the client scan only qualifies exact-package rows, subpath rows are skipped), `dsh-search-registry` (`@quantification/dsh-search`), `dsh-search-manager` (`@quantification/dsh-search-corpus/manager`), `dsh-search-webui` (`@quantification/dsh-search-corpus/webui`), and `dsh-lucivy` (`@quantification/dsh-search-corpus/lucivy`, inside the `search-engines` group in the same patch — external engine bundles insert their rows into that group); each row id matches its plugin's `export const name`. The browser client's `__ModuleLoader__.load` id must be the bundle package name `@quantification/dsh-search-corpus`.
 - `dsh-search` mounts as Cordis plugin `dsh-search-registry` and provides the `SearchEngineRegistry` Cordis service under id `search-engine-registry`; providers and consumers discover engines through it instead of direct service registration.
 - `dsh-search-manager` declares `inject: ['tools', 'systemPrompt', 'search-engine-registry']`; `dsh-search-webui` declares `inject: ['search-engine-registry', 'dsh-search-manager-ready']`; `dsh-lucivy` declares `inject: ['search-engine-registry', 'dsh-search-webui-ready']`. The two `*-ready` services are pure ordering indicators: `dsh-search-manager` provides `dsh-search-manager-ready` after `bindContext()`, and `dsh-search-webui` provides `dsh-search-webui-ready` after subscribing to `SearchEngineRegistry.setOnSearchEngineRegistrationHandler`. This guarantees `dsh-lucivy.apply()` runs only after the manager is bound and the webui handler is subscribed.
-- Peer dependencies are declared per package and supplied by the DSH host at runtime.
+- Peer dependencies (host-shared `@deepseek-ai/*` packages) are supplied by the DSH host at runtime; the seam package is supplied by the bundle package's `dependencies` (see above).
 
 ## Error handling & logging conventions
 

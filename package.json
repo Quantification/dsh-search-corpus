@@ -9,12 +9,41 @@
   },
   "private": false,
   "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
   "license": "MIT",
   "workspaces": [
-    "dsh-search",
-    "dsh-lucivy",
-    "dsh-search-manager",
-    "dsh-search-webui"
+    "dsh-search"
+  ],
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./manager": {
+      "types": "./lib/manager/index.d.ts",
+      "default": "./lib/manager/index.js"
+    },
+    "./webui": {
+      "types": "./lib/webui/index.d.ts",
+      "default": "./lib/webui/index.js"
+    },
+    "./lucivy": {
+      "types": "./lib/lucivy/index.d.ts",
+      "default": "./lib/lucivy/index.js"
+    },
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./webui/locale/*.json": "./locale/webui/*.json",
+    "./lucivy/locale/*.json": "./locale/lucivy/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/**",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md"
   ],
   "engines": {
     "node": ">=24.9.0",
@@ -23,6 +52,14 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
   },
   "scripts": {
@@ -31,23 +68,24 @@
     "dump-config": "dsh --profile web --dump-config > ./dump-dsh-config.yml",
     "test": "node test/search-corpus-e2e.mjs && node test/search-corpus-unit.mjs && node test/search-corpus-lifecycle.mjs && node test/search-corpus-client.mjs",
     "test:e2e": "node test/search-corpus-e2e.mjs",
-    "test:unit": "node test/search-corpus-unit.mjs"
+    "test:unit": "node test/search-corpus-unit.mjs",
+    "test:lucivy": "node test/lucivy-contract.test.mjs"
   },
-  "files": [
-    "cordis.patch.yml",
-    "locale/*.json",
-    "README.md"
-  ],
-  "exports": {
-    "./locale/*.json": "./locale/*.json",
-    "./package.json": "./package.json"
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-error": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
+    "@deepseek-ai/schemastery": "~3.19.0"
   },
   "dependencies": {
-    "@quantification/dsh-lucivy": "^0.1.0",
-    "@quantification/dsh-search-manager": "^0.1.0",
-    "@quantification/dsh-search-webui": "^0.1.0"
+    "@quantification/dsh-search": "^0.1.0",
+    "lucivy": "^4.6.2"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-error": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
+    "@deepseek-ai/schemastery": "~3.19.0",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2"
   }

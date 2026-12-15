@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict'
 import { CorpusSearcher } from '../dsh-search/lib/index.js'
-import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
+import { createSearchCorpusTool } from '../lib/manager/toolDefinitionFactory.js'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 
 // ===========================================================================
@@ -35,7 +35,7 @@ class MockCorpusSearcher extends CorpusSearcher {
 
 const HIT = [{
   path: '/mock/corpus/stub.md',
-  heading: 'Stub',
+  context: { kind: 'section', label: 'Stub', start_line: 1, end_line: 1 },
   start_line: 1,
   end_line: 1,
   snippet: '# Stub',
@@ -84,7 +84,7 @@ async function happyPath() {
 
   assert.strictEqual(tool.name, 'search_corpus')
   assert.ok(Array.isArray(result) && result.length === 1)
-  assert.strictEqual(result[0].heading, 'Stub')
+  assert.deepStrictEqual(result[0].context, { kind: 'section', label: 'Stub', start_line: 1, end_line: 1 })
   console.log('Happy path: PASSED')
 }
 

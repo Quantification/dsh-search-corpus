@@ -17,8 +17,9 @@ globalThis.window = {
     load(spec) { loadSpec = spec },
   },
 }
-await import('../dsh-search-webui/client.js')
+await import('../client.js')
 assert.ok(loadSpec, 'client.js must call __ModuleLoader__.load')
+assert.strictEqual(loadSpec.id, '@quantification/dsh-search-corpus', 'client module id must be the bundle package name (client-scan graph row id)')
 
 const ReactStub = {
   createElement: (...args) => ({ args }),

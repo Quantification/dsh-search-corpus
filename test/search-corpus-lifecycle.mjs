@@ -17,8 +17,8 @@ import {
   isRegistered,
   register_tool,
   unregister_tool,
-} from '../dsh-search-manager/lib/tool-registration.js'
-import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
+} from '../lib/manager/tool-registration.js'
+import { apply as applyWebui } from '../lib/webui/index.js'
 
 function toolSetting(overrides = {}) {
   return {

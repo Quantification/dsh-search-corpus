@@ -4,6 +4,7 @@ import {
   SearchRequest,
   SearchHit,
   SearchResult,
+  SearchContext,
   CorpusSearcher,
   formatErrorChain,
 } from '@quantification/dsh-search'
@@ -16,10 +17,11 @@ import { LucivyError } from './errors.js'
  *
  * The CorpusSearcher owns a per-corpus-path lucivy index (built once, reused
  * across constructor calls) plus a sidecar that maps docId→path and caches
- * per-file raw lines, line-start byte offsets, and heading tables. `search`
- * delegates to lucivy (BM25, OR-per-word), maps byte-offset highlights back to
- * raw-file 1-based line coordinates, and returns hits deduped by
- * `(path, heading)` in descending relevance order.
+ * per-file raw lines, line-start byte offsets, and heading-section tables.
+ * `search` delegates to lucivy (BM25, OR-per-word), maps byte-offset
+ * highlights back to raw-file 1-based line coordinates, attaches the
+ * enclosing heading section as `context`, and returns hits in descending
+ * relevance order (overlap suppression + top hit per section).
  */
 export class LucivyCorpusSearcher extends CorpusSearcher {
   /** Path to the corpus root this CorpusSearcher searches. */
@@ -76,7 +78,7 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
     // 4. Expand each lucivy result into candidate hits from byte-offset highlight spans.
     const candidates: Array<{
       path: string
-      heading: string
+      context?: SearchContext
       start_line: number
       end_line: number
       snippet: string
@@ -105,9 +107,13 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
         const byteEnd = span[1]
         const start_line = byteOffsetToLine(file.lineStartBytes, byteStart)
         const end_line = byteOffsetToLine(file.lineStartBytes, byteEnd - 1)
+        const sectionIdx = file.sectionIndexForLine[start_line - 1] ?? -1
+        const section = sectionIdx >= 0 ? file.sections[sectionIdx] : undefined
         candidates.push({
           path,
-          heading: file.headingForLine[start_line - 1] ?? '',
+          context: section
+            ? { kind: 'section', label: section.label, start_line: section.start_line, end_line: section.end_line }
+            : undefined,
           start_line,
           end_line,
           snippet: file.rawLines.slice(start_line - 1, end_line).join('\n'),
@@ -131,16 +137,27 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
       (a.path < b.path ? -1 : a.path > b.path ? 1 : a.start_line - b.start_line),
     )
 
-    // 6. Dedup by (path, heading): keep only the highest-ranked hit per pair.
-    const seen = new Set<string>()
+    // 6. Lucivy dedupe policy (engine's own trade-off, per contract):
+    //    suppress any hit overlapping an already-kept hit in the same file,
+    //    and keep only the highest-ranked hit per section. Context-less
+    //    hits face overlap suppression only, so heading-less files no
+    //    longer collapse to a single hit.
+    const seenSections = new Set<string>()
+    const keptSpans = new Map<string, Array<{ start_line: number; end_line: number }>>()
     const hits: SearchHit[] = []
     for (const c of candidates) {
-      const key = `${c.path}|${c.heading}`
-      if (seen.has(key)) continue
-      seen.add(key)
+      const spans = keptSpans.get(c.path) ?? []
+      if (spans.some((s) => c.start_line <= s.end_line && s.start_line <= c.end_line)) continue
+      if (c.context?.kind === 'section') {
+        const key = `${c.path}|${c.context.start_line}`
+        if (seenSections.has(key)) continue
+        seenSections.add(key)
+      }
+      spans.push({ start_line: c.start_line, end_line: c.end_line })
+      keptSpans.set(c.path, spans)
       hits.push({
         path: c.path,
-        heading: c.heading,
+        ...(c.context ? { context: c.context } : {}),
         start_line: c.start_line,
         end_line: c.end_line,
         snippet: c.snippet,

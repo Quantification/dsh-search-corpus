@@ -18,11 +18,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { SearchEngineRegistry } from '../dsh-search/lib/index.js'
-import { apply as applySearchManager } from '../dsh-search-manager/lib/index.js'
-import { apply as applyLucivy } from '../dsh-lucivy/lib/index.js'
-import { apply as applyWebui } from '../dsh-search-webui/lib/index.js'
-import { LucivyCorpusSearcher } from '../dsh-lucivy/lib/lucivy-corpus-searcher.js'
-import { buildIndex } from '../dsh-lucivy/lib/indexing.js'
+import { apply as applySearchManager } from '../lib/manager/index.js'
+import { apply as applyLucivy } from '../lib/lucivy/index.js'
+import { apply as applyWebui } from '../lib/webui/index.js'
+import { LucivyCorpusSearcher } from '../lib/lucivy/lucivy-corpus-searcher.js'
+import { buildIndex } from '../lib/lucivy/indexing.js'
 
 // Stub corpus fixture (directory + the file the first hit must point at).
 const STUB_DIR = new URL('../test/fixtures/stub-corpus/', import.meta.url).pathname
@@ -147,23 +147,40 @@ async function endToEndTest() {
 
   assert.ok(Array.isArray(result) && result.length > 0, 'expected at least one hit')
 
-  const seen = new Set()
+  const seenSections = new Set()
+  const keptSpans = []
   for (const hit of result) {
     assert.strictEqual(typeof hit.path, 'string')
-    assert.strictEqual(typeof hit.heading, 'string')
+    assert.ok(!('heading' in hit), 'hit must not expose legacy heading field')
+    if (hit.context) {
+      assert.strictEqual(hit.context.kind, 'section')
+      assert.strictEqual(typeof hit.context.label, 'string')
+      assert.ok(hit.context.start_line >= 1 && hit.context.start_line <= hit.start_line)
+      assert.ok(hit.context.end_line >= hit.end_line && hit.context.end_line <= rawLines.length)
+    }
     assert.ok(Number.isInteger(hit.start_line) && hit.start_line >= 1)
     assert.ok(Number.isInteger(hit.end_line) && hit.end_line >= hit.start_line)
     assert.strictEqual(typeof hit.snippet, 'string')
     // Snippet MUST be a verbatim substring of raw[start_line..end_line].
     assert.strictEqual(hit.snippet, rawSnippet(hit.start_line, hit.end_line))
-    const key = `${hit.path}|${hit.heading}`
-    assert.ok(!seen.has(key), `duplicate (path, heading): ${key}`)
-    seen.add(key)
+    // Lucivy policy: no overlapping hits in a file, top hit per section.
+    assert.ok(
+      !keptSpans.some((s) => s.path === hit.path && hit.start_line <= s.end_line && s.start_line <= hit.end_line),
+      `overlapping hit at line ${hit.start_line}`,
+    )
+    keptSpans.push({ path: hit.path, start_line: hit.start_line, end_line: hit.end_line })
+    if (hit.context) {
+      const key = `${hit.path}|${hit.context.start_line}`
+      assert.ok(!seenSections.has(key), `duplicate section hit: ${key}`)
+      seenSections.add(key)
+    }
   }
 
-  // First hit is the H1 of the stub corpus (single-line hit at line 1).
+  // First hit is the H1 of the stub corpus (single-line hit at line 1),
+  // inside the H1 section, which spans the whole file (no heading of
+  // same-or-higher level follows; subsections are included).
   assert.strictEqual(result[0].path, STUB_PATH)
-  assert.strictEqual(result[0].heading, 'DSH Stub Corpus')
+  assert.deepStrictEqual(result[0].context, { kind: 'section', label: 'DSH Stub Corpus', start_line: 1, end_line: 13 })
   assert.strictEqual(result[0].start_line, 1)
   assert.strictEqual(result[0].end_line, 1)
 
@@ -204,8 +221,8 @@ async function endToEndTest() {
   const tmpDir = mkdtempSync(join(TEST_HOME, 'corpus-test-'))
   try {
     const tmpIndex = join(tmpDir, 'index')
-    buildIndex(STUB_DIR, tmpIndex)
-    writeFileSync(join(tmpIndex, 'adapter-sidecar.json'), '{corrupt')
+    buildIndex(STUB_DIR, tmpIndex).index.close()
+    writeFileSync(join(tmpIndex, 'adapter-sidecar-v2.json'), '{corrupt')
     const searcher = new LucivyCorpusSearcher(STUB_DIR, { indexPath: tmpIndex })
     try {
       const hits = await searcher.search(

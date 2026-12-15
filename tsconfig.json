@@ -1,10 +1,12 @@
 {
   "extends": "./tsconfig.base.json",
-  "files": [],
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib",
+    "composite": true
+  },
+  "include": ["src"],
   "references": [
-    { "path": "./dsh-search" },
-    { "path": "./dsh-lucivy" },
-    { "path": "./dsh-search-manager" },
-    { "path": "./dsh-search-webui" }
+    { "path": "./dsh-search" }
   ]
 }

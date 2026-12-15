@@ -32,11 +32,20 @@ export interface IndexBuildStats {
   skippedDirs: number
 }
 
+/** One heading-delimited section of a file, in raw-file coordinates. */
+export interface SectionRecord {
+  label: string
+  level: number                // ATX 1-6; setext === → 1, --- → 2
+  start_line: number           // 1-based heading line
+  end_line: number             // last line before the next heading of same-or-higher level (or EOF)
+}
+
 export interface FileRecord {
   path: string                 // absolute path, read-tool usable
   rawLines: string[]           // line N === rawLines[N-1]
   lineStartBytes: number[]     // byte start of each line (1-based line i → [i-1])
-  headingForLine: string[]     // nearest heading at/before each line, or ""
+  sections: SectionRecord[]    // heading-delimited sections, in file order
+  sectionIndexForLine: number[] // per raw line (0-based index i), index into sections, or -1
 }
 
 export interface Sidecar {
@@ -70,7 +79,7 @@ export type IndexProbe =
 export function probeIndex(indexPath: string): IndexProbe {
   try {
     readFileSync(join(indexPath, '_shard_config.json'), 'utf-8')
-    readFileSync(join(indexPath, 'adapter-sidecar.json'), 'utf-8')
+    readFileSync(join(indexPath, 'adapter-sidecar-v2.json'), 'utf-8')
     readFileSync(join(indexPath, 'dsh-lucivy.meta.json'), 'utf-8')
     return { status: 'present' }
   } catch (error) {
@@ -147,9 +156,14 @@ export function walkCorpus(corpusRoot: string): { files: string[]; skippedDirs: 
   return { files: results.sort(), skippedDirs }
 }
 
-/** Scan raw lines once and build the nearest-heading-at/before table (contract §7). */
-function computeHeadingTable(rawLines: string[]): string[] {
-  const headings: Array<{ line: number; text: string }> = []
+/**
+ * Scan raw lines once and build heading sections with full extents.
+ * A section runs from its heading line until the line before the next
+ * heading of the same or higher level (or EOF). Also returns, per raw
+ * line, the index of its nearest enclosing section, or -1.
+ */
+function computeSections(rawLines: string[]): { sections: SectionRecord[]; sectionIndexForLine: number[] } {
+  const headings: Array<{ line: number; text: string; level: number }> = []
   let inCodeBlock = false
   let inFrontmatter = false
 
@@ -174,9 +188,9 @@ function computeHeadingTable(rawLines: string[]): string[] {
     if (inCodeBlock) continue
 
     // ATX heading: ^#{1,6}\s(.*)$
-    const atxMatch = line.match(/^#{1,6}\s(.*)$/)
+    const atxMatch = line.match(/^(#{1,6})\s(.*)$/)
     if (atxMatch) {
-      headings.push({ line: i, text: atxMatch[1] })
+      headings.push({ line: i, text: atxMatch[2], level: atxMatch[1].length })
       continue
     }
 
@@ -187,26 +201,36 @@ function computeHeadingTable(rawLines: string[]): string[] {
         const prevLine = rawLines[i - 1]
         const prevIsATX = headings.some((h) => h.line === i - 1)
         if (!prevIsATX && prevLine.trim() !== '') {
-          headings.push({ line: i - 1, text: prevLine })
+          headings.push({ line: i - 1, text: prevLine, level: line === '===' ? 1 : 2 })
         }
       }
       continue
     }
   }
 
-  // Fill headingForLine: nearest heading at a line <= each line index, else "".
-  const headingForLine: string[] = new Array(rawLines.length).fill('')
-  let currentHeading = ''
+  // Section extents: end at the line before the next heading of
+  // same-or-higher level; the last section runs to EOF.
+  const sections: SectionRecord[] = headings.map((h, j) => {
+    let endIdx = rawLines.length
+    for (let k = j + 1; k < headings.length; k++) {
+      if (headings[k].level <= h.level) { endIdx = headings[k].line; break }
+    }
+    return { label: h.text, level: h.level, start_line: h.line + 1, end_line: endIdx }
+  })
+
+  // Per-line nearest enclosing section: last heading at a line <= i, else -1.
+  const sectionIndexForLine: number[] = new Array(rawLines.length).fill(-1)
+  let currentSection = -1
   let headingIdx = 0
   for (let i = 0; i < rawLines.length; i++) {
     while (headingIdx < headings.length && headings[headingIdx].line <= i) {
-      currentHeading = headings[headingIdx].text
+      currentSection = headingIdx
       headingIdx++
     }
-    headingForLine[i] = currentHeading
+    sectionIndexForLine[i] = currentSection
   }
 
-  return headingForLine
+  return { sections, sectionIndexForLine }
 }
 
 /** Write JSON atomically (temp file + rename) so a crash cannot leave a truncated sidecar/meta. */
@@ -294,7 +318,7 @@ export function buildIndex(
       }
     }
 
-    const headingForLine = computeHeadingTable(rawLines)
+    const { sections, sectionIndexForLine } = computeSections(rawLines)
 
     index.add(docId, { body: content, path: absPath })
     sidecar.docs.push({ path: absPath })
@@ -302,7 +326,8 @@ export function buildIndex(
       path: absPath,
       rawLines,
       lineStartBytes,
-      headingForLine,
+      sections,
+      sectionIndexForLine,
     }
     docId++
   }
@@ -310,7 +335,7 @@ export function buildIndex(
 
   try {
     index.commit()
-    writeJsonAtomic(join(indexPath, 'adapter-sidecar.json'), sidecar)
+    writeJsonAtomic(join(indexPath, 'adapter-sidecar-v2.json'), sidecar)
     writeJsonAtomic(join(indexPath, 'dsh-lucivy.meta.json'), {
       datetime: new Date().toISOString(),
       path_to_corpus: corpusRoot,
@@ -383,19 +408,43 @@ export function openOrBuildIndex(corpusRoot: string, indexPath?: string, logger?
   }
 
   if (probe.status === 'present') {
-    try {
-      const index = Index.open(resolvedIndexPath)
-      const sidecar = JSON.parse(
-        readFileSync(join(resolvedIndexPath, 'adapter-sidecar.json'), 'utf-8'),
-      ) as Sidecar
-      return { index, sidecar }
-    } catch (error) {
+    const rebuildCorrupt = (error: unknown) => {
       logger?.warn(
         `dsh-search-corpus: search index at "${resolvedIndexPath}" is corrupt `
         + `(${formatErrorChain(error)}); rebuilding from "${corpusRoot}"`,
       )
       rmSync(resolvedIndexPath, { recursive: true, force: true })
-      const built = buildIndex(corpusRoot, resolvedIndexPath, logger)
+      return buildIndex(corpusRoot, resolvedIndexPath, logger)
+    }
+
+    // Parse the sidecar first: a corrupt sidecar rebuilds without ever
+    // opening (and leaking) a lucivy handle into the deleted directory.
+    let sidecar: Sidecar
+    try {
+      sidecar = JSON.parse(
+        readFileSync(join(resolvedIndexPath, 'adapter-sidecar-v2.json'), 'utf-8'),
+      ) as Sidecar
+    } catch (error) {
+      const built = rebuildCorrupt(error)
+      return { index: built.index, sidecar: built.sidecar }
+    }
+
+    try {
+      const index = Index.open(resolvedIndexPath)
+      return { index, sidecar }
+    } catch (error) {
+      // A busy lock is not corruption: another live handle/process owns
+      // this index (e.g. an already-registered searcher for the same
+      // corpus). Deleting its directory from under it would corrupt the
+      // running owner — fail coded instead of rebuilding.
+      if (/lockfile|lockbusy|locked/i.test(formatErrorChain(error))) {
+        throw new LucivyError(
+          `search index at "${resolvedIndexPath}" is busy (locked by another live handle or process): ${formatErrorChain(error)}`,
+          SEARCH_INDEX_CORRUPT_CODE,
+          { cause: error },
+        )
+      }
+      const built = rebuildCorrupt(error)
       return { index: built.index, sidecar: built.sidecar }
     }
   }

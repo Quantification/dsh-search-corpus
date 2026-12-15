@@ -15,8 +15,8 @@ import {
 	formatErrorChain,
 	type CorpusSearcher,
 	type OperationOutcome,
-	type ToolSetting,
 } from '@quantification/dsh-search'
+import type { ToolSetting } from '../shared/tool-setting.js'
 import { createSearchCorpusTool } from './toolDefinitionFactory.js'
 
 /**
@@ -72,10 +72,12 @@ interface ToolRegistration {
 /** Disposers for tool registrations performed by `register_tool`, keyed by tool_name. */
 const toolDisposers = new Map<string, ToolRegistration>();
 
-/** Machine-routable code carried by a thrown value, when it has one. */
+/** Machine-routable code carried by a thrown value, when it has one.
+ *  Only a HarnessError's taxonomy code qualifies; incidental `.code`
+ *  properties of uncoded failures (e.g. Node's ENOENT/EACCES) are not
+ *  routable identities and fall back to the caller's `*_FAILED` code. */
 function errorCodeOf(err: unknown): string | undefined {
-	const code = (err as { code?: unknown } | null)?.code;
-	return typeof code === 'string' && code !== '' ? code : undefined;
+	return err instanceof HarnessError && err.code !== '' ? err.code : undefined;
 }
 
 /** Close a searcher handle when the concrete class offers `close()`; never throws. */

@@ -39,7 +39,7 @@ function isPassThroughFailure(error: unknown, signal: AbortSignal | undefined): 
 /**
  * Discover the search engine service and delegate search to it.
  *
- * The engine plugin owns retrieval: index, ranking, snippet, heading, and raw-line
+ * The engine plugin owns retrieval: index, ranking, snippet, context, and raw-line
  * coordinates (`start_line`/`end_line` match the harness `read` tool coordinate space).
  * The factory only owns tool registration, schema, agent I/O, and error mapping.
  *
@@ -48,7 +48,7 @@ function isPassThroughFailure(error: unknown, signal: AbortSignal | undefined): 
  * @param exec    the execution context carrying the abort signal
  * @param logger  optional bundle logger; fatal uncoded failures are logged
  *                once here (with cause chain) before being wrapped.
- * @returns array of hit objects, each with `path`, `heading`, `start_line`, `end_line`, `snippet`
+ * @returns array of hit objects, each with `path`, `start_line`, `end_line`, `snippet`, and optional `context`
  * @throws {SearchCorpusError} if the engine's `search` method rejects with an
  *         uncoded failure; coded errors and abort reasons propagate unchanged.
  */
@@ -76,7 +76,7 @@ async function searchCorpus(
 	}
 	return result.map((r) => ({
 		path: r.path,
-		heading: r.heading,
+		...(r.context ? { context: { ...r.context } } : {}),
 		start_line: r.start_line,
 		end_line: r.end_line,
 		snippet: r.snippet,
@@ -118,7 +118,16 @@ export function createSearchCorpusTool(
 					additionalProperties: false,
 					properties: {
 						path: { type: 'string', required: true },
-						heading: { type: 'string', required: true },
+						context: {
+							type: 'object',
+							additionalProperties: false,
+							properties: {
+								kind: { type: 'string', required: true },
+								label: { type: 'string', required: true },
+								start_line: { type: 'integer', required: true },
+								end_line: { type: 'integer', required: true }
+							}
+						},
 						start_line: { type: 'integer', required: true },
 						end_line: { type: 'integer', required: true },
 						snippet: { type: 'string', required: true }

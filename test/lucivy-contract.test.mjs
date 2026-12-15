@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CorpusSearcher } from '@quantification/dsh-search'
-import { LucivyCorpusSearcher } from '../src/lucivy-corpus-searcher.ts'
+import { LucivyCorpusSearcher } from '../lib/lucivy/lucivy-corpus-searcher.js'
 
 /** Directory containing testing.md — passed to LucivyCorpusSearcher constructor. */
-const STUB_DIR = new URL('../tmp/stub', import.meta.url).pathname
+const STUB_DIR = new URL('./fixtures/lucivy-stub', import.meta.url).pathname
 /** Absolute path of the stub corpus file. */
-const TESTING_PATH = new URL('../tmp/stub/testing.md', import.meta.url).pathname
+const TESTING_PATH = new URL('./fixtures/lucivy-stub/testing.md', import.meta.url).pathname
 
 /** Read raw file lines (1-based: lines[0] is raw line 1). CRLF-safe; removes at most one trailing
  *  empty element produced by a final newline, so files ending in "\n\n" are not under-counted. */
@@ -28,25 +28,32 @@ function rawRange(start1, end1) {
   return rawLines.slice(start1 - 1, end1).join('\n')
 }
 
-/** All ATX headings in the raw file as { line, text }. */
+/** All ATX headings in the raw file as { line, text, level }. */
 function atxHeadings(lines) {
   const heads = []
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(/^#{1,6}\s(.*)$/)
-    if (m) heads.push({ line: i + 1, text: m[1] })
+    const m = lines[i].match(/^(#{1,6})\s(.*)$/)
+    if (m) heads.push({ line: i + 1, text: m[2], level: m[1].length })
   }
   return heads
 }
 
-/** Nearest enclosing ATX heading at/before a 1-based line; "" when none. */
-function nearestHeadingAtOrBefore(lines, line1based) {
+/** Expected section context for a 1-based line: nearest ATX heading at/before
+ *  it, spanning until the next heading of same-or-higher level (or EOF);
+ *  undefined when no heading precedes the line. */
+function expectedSectionAt(lines, line1based) {
   const heads = atxHeadings(lines)
-  let last = ''
-  for (const h of heads) {
-    if (h.line <= line1based) last = h.text
+  let idx = -1
+  for (let j = 0; j < heads.length; j++) {
+    if (heads[j].line <= line1based) idx = j
     else break
   }
-  return last
+  if (idx < 0) return undefined
+  let end = lines.length
+  for (let j = idx + 1; j < heads.length; j++) {
+    if (heads[j].level <= heads[idx].level) { end = heads[j].line - 1; break }
+  }
+  return { kind: 'section', label: heads[idx].text, start_line: heads[idx].line, end_line: end }
 }
 
 /** First 1-based line whose text includes keyword, or 0 when absent. */
@@ -74,7 +81,19 @@ function snippetIsValid(snippet, rawRangeText) {
 
 function assertHitShape(hit) {
   assert.strictEqual(typeof hit.path, 'string', 'path must be a string')
-  assert.strictEqual(typeof hit.heading, 'string', 'heading must be a string')
+  assert.ok(!('heading' in hit), 'hit must not expose legacy heading field')
+  if (hit.context !== undefined) {
+    assert.strictEqual(hit.context.kind, 'section', 'context kind must be section for this engine')
+    assert.strictEqual(typeof hit.context.label, 'string', 'context label must be a string')
+    assert.ok(
+      hit.context.start_line >= 1 && hit.context.start_line <= hit.start_line,
+      `context start ${hit.context.start_line} must be <= hit start ${hit.start_line}`,
+    )
+    assert.ok(
+      hit.context.end_line >= hit.end_line && hit.context.end_line <= totalLines,
+      `context end ${hit.context.end_line} must cover hit end ${hit.end_line} and fit the file`,
+    )
+  }
   assert.ok(
     Number.isInteger(hit.start_line) && hit.start_line >= 1,
     `start_line ${hit.start_line} must be an integer >= 1`
@@ -147,12 +166,22 @@ await test('same query twice returns identical array order (deterministic)', asy
   assert.deepStrictEqual(a, b)
 })
 
-// ── Contract: hits deduped by (path, heading) ──
-await test('no duplicate (path, heading) pairs in results', async () => {
-  
+// ── Contract: no overlapping hits; top hit per section (lucivy policy) ──
+await test('no duplicate section hits and no overlapping hits in results', async () => {
+
   const results = await runSearch(corpusSearcher, 'Snapshot')
-  const keys = results.map((h) => `${h.path}|${h.heading}`)
-  assert.strictEqual(new Set(keys).size, keys.length)
+  const keys = results.filter((h) => h.context).map((h) => `${h.path}|${h.context.start_line}`)
+  assert.strictEqual(new Set(keys).size, keys.length, 'duplicate (path, section) hit')
+  for (let i = 0; i < results.length; i++) {
+    for (let j = i + 1; j < results.length; j++) {
+      const a = results[i]; const b = results[j]
+      if (a.path !== b.path) continue
+      assert.ok(
+        !(a.start_line <= b.end_line && b.start_line <= a.end_line),
+        `overlapping hits at lines ${a.start_line} and ${b.start_line}`,
+      )
+    }
+  }
 })
 
 // ── Contract: start_line/end_line are 1-based, inclusive, raw-file coordinates ──
@@ -194,16 +223,16 @@ await test('snippet is verbatim substring(s) of raw lines [start_line..end_line]
   }
 })
 
-// ── Contract: heading is nearest enclosing heading of start_line; "" when none ──
-await test('heading equals nearest enclosing heading at/before start_line', async () => {
-  
+// ── Contract: context is the enclosing heading section of start_line ──
+await test('context equals enclosing section (label and full extent) of start_line', async () => {
+
   const results = await runSearch(corpusSearcher, 'MockAdapter')
   for (const hit of results) {
-    const expected = nearestHeadingAtOrBefore(rawLines, hit.start_line)
-    assert.strictEqual(
-      hit.heading,
+    const expected = expectedSectionAt(rawLines, hit.start_line)
+    assert.deepStrictEqual(
+      hit.context,
       expected,
-      `line ${hit.start_line}: heading ${JSON.stringify(hit.heading)} !== expected ${JSON.stringify(expected)}`
+      `line ${hit.start_line}: context ${JSON.stringify(hit.context)} !== expected ${JSON.stringify(expected)}`
     )
   }
 })
@@ -270,7 +299,7 @@ await test('keyword queries return hits covering the lines where the keywords oc
   }
 })
 
-await test('heading query returns a hit starting on that heading line with that heading', async () => {
+await test('heading query returns a hit starting on that heading line with that section context', async () => {
   
   const keyword = 'Testing policy'
   const headingLine = findLineContaining(rawLines, keyword)
@@ -278,11 +307,11 @@ await test('heading query returns a hit starting on that heading line with that 
   const results = await runSearch(corpusSearcher, keyword)
   assert.ok(results.length >= 1)
   const hasExactHit = results.some(
-    (h) => h.start_line === headingLine && h.heading === keyword
+    (h) => h.start_line === headingLine && h.context?.label === keyword && h.context?.start_line === headingLine
   )
   assert.ok(
     hasExactHit,
-    `no hit starts at heading line ${headingLine} with heading ${JSON.stringify(keyword)}`
+    `no hit starts at heading line ${headingLine} with section context ${JSON.stringify(keyword)}`
   )
 })
 

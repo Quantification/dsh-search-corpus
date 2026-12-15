@@ -37,8 +37,9 @@ export function apply(ctx: Context): void {
  * The engine plugin's implementation of {@link CorpusSearcher.search} MUST satisfy:
  *  - Hits MUST be returned in descending relevance order; array order is the
  *    relevance signal — no score is exposed.
- *  - Hits MUST be deduped by `(path, heading)`; for each pair only the highest
- *    ranked hit is retained.
+ *  - Exact-duplicate and overlapping hits within one file MUST be suppressed
+ *    (only the highest-ranked retained). Any further dedupe or capping
+ *    policy (e.g. one hit per context) is the engine's own trade-off.
  *  - `start_line`/`end_line` MUST be 1-based, inclusive, raw-file lines in the
  *    same coordinate space as the harness `read` tool. Internal transformations
  *    (frontmatter removal, reflow, whitespace normalization, synthetic context)
@@ -51,9 +52,19 @@ export function apply(ctx: Context): void {
  *  - `snippet` MUST be a contiguous substring of `raw[start_line..end_line]`,
  *    or a sequence of such substrings separated by an ellipsis (`…` or `...`),
  *    with no synthesized summary or paraphrase.
- *  - `heading` MUST be the nearest enclosing heading of `start_line` in the raw
- *    file (ATX `#`…`######` or setext `===`/`---`, excluding fenced code blocks
- *    and YAML frontmatter), or `""` when none exists.
+ *  - `context`, when present, MUST describe the region enclosing `start_line`
+ *    in raw coordinates: a `kind` (`section` = heading-delimited region in
+ *    markup/text; `symbol` = named code declaration such as a function,
+ *    method, class or namespace; `block` = a delimited block without a
+ *    name; `file` = the whole file), a `label` (heading text, or qualified
+ *    symbol name such as `ClassName.methodName`), and a full extent
+ *    `[start_line..end_line]` within the raw file. Extent derivation is
+ *    best-effort per engine and document kind, but coordinates MUST be
+ *    valid raw lines; an engine MUST omit `context` rather than guess
+ *    when no enclosing region can be determined. For Markdown, `section`
+ *    is the nearest heading (ATX `#`…`######` or setext `===`/`---`,
+ *    excluding fenced code blocks and YAML frontmatter) and wins over
+ *    fenced code blocks within the section.
  *  - No matches => return `[]`, not an error. Fatal failure => throw a coded
  *    `HarnessError`. The consumer (dsh-search-manager) lets already-coded
  *    errors, `ToolArgsError`s, and abort reasons pass through unchanged, and
@@ -68,43 +79,15 @@ export function apply(ctx: Context): void {
  * Conformance fixtures F1–F12 (line coordinates under YAML frontmatter, CRLF,
  * missing trailing newline, fenced code blocks, heading-less files,
  * chunked-heading-boundary spans, same-file multi-section matches,
- * `(path, heading)` dedupe, empty result, `read` round-trip, stale index after
+ * context-span dedupe, empty result, `read` round-trip, stale index after
  * corpus edits) are the load-bearing gate for `start_line`/`end_line` semantics.
  */
 
 /**
- * Settings for one agent-facing corpus-search tool, used by dsh-search-manager's
- * public `register_tool()` to compose and register a tool via `ctx.tools.register()`.
- *
- * Populated from dsh-search-webui-managed settings (`Config.tools` entries) and
- * passed as a single options-object argument to `register_tool()`.
+ * Note: the bundle-internal `ToolSetting` DTO (settings toggles and
+ * diagnostics) deliberately does not live in this seam package; it is
+ * owned by the bundle package that hosts the manager and WebUI plugins.
  */
-export interface ToolSetting {
-  /** Stable tool name, e.g. `search_corpus`. */
-  tool_name: string
-  /** Human-readable description sent to the model. */
-  tool_description: string
-  /** Text of the `tool:<tool_name>` system-prompt section. */
-  tool_system_prompt_section: string
-  /** Sort position (ascending) of the `tool:<tool_name>` system-prompt section within the concatenated system prompt; ties are broken by code-unit name order. Defaults to 3000 (the tool-guidance band). DSH allocations place harness identity at -1000, deployment persona at 0, and tool guidance spanning 1000–2800 for local and higher-level tools, with final-output obligations occupying bands like 9000 and above. */
-  tool_system_prompt_section_order: number
-  /** SearchEngine identifier this tool is wired to (e.g. `lucivy`). */
-  search_engine_id: string
-  /** Path to the corpus root this engine searches. */
-  path_to_corpus: string
-  /** Whether the "register tool" toggle is on for this tool. */
-  registrationToggle: boolean
-  /** Last registration diagnostic string for this tool. */
-  registrationDiagnostic: string
-  /** Machine-routable code of the last registration outcome; `''` when none or legacy-persisted. */
-  registrationDiagnosticCode?: string
-  /** Whether the search index for this tool's corpus exists. */
-  indexToggle: boolean
-  /** Human-readable index status; when index exists, must contain "created ${creation_datetime}". */
-  indexDiagnostic: string
-  /** Machine-routable code of the last index-build outcome; `''` when none or legacy-persisted. */
-  indexDiagnosticCode?: string
-}
 
 /**
  *  Abstracts away search engine implementation and adapts its API to the one used in this bundle. Owns indexing machinery.
@@ -282,11 +265,30 @@ export interface SearchRequest {
  * A single search hit, in coordinates usable directly with the harness `read`
  * tool: `read(path, { offset: start_line, limit: end_line - start_line + 1 })`.
  */
+/** Container kind of a {@link SearchContext} region. */
+export type SearchContextKind = 'section' | 'symbol' | 'block' | 'file'
+
+/**
+ * The region enclosing a hit's match span, in raw-file coordinates.
+ * Navigation aid for the consumer/model: read the hit's own span first,
+ * then this extent only when more surrounding context is needed.
+ */
+export interface SearchContext {
+  /** What sort of region this is. */
+  kind: SearchContextKind;
+  /** Heading text, or qualified symbol name (e.g. `ClassName.methodName`). */
+  label: string;
+  /** 1-based, inclusive, raw-file line where the region begins. */
+  start_line: number;
+  /** 1-based, inclusive, raw-file line where the region ends; full extent, best-effort derivation. */
+  end_line: number;
+}
+
 export interface SearchHit {
   /** Path usable directly as `file_path` for the harness `read` tool. */
   path: string;
-  /** Nearest enclosing heading of `start_line`; `""` if none. */
-  heading: string;
+  /** Enclosing region of the match, when the engine can determine one; omitted otherwise. */
+  context?: SearchContext;
   /** 1-based, inclusive, raw-file line. */
   start_line: number;
   /** 1-based, inclusive, raw-file line. `end_line >= start_line`. */
@@ -303,7 +305,7 @@ export type SearchResult = SearchHit[];
  * by the agent-facing plugin.
  *
  * The CorpusSearcher owns everything below this interface: index, ranking,
- * snippets, headings, raw-line coordinates and `path` validation under the
+ * snippets, contexts, raw-line coordinates and `path` validation under the
  * corpus root. The consumer owns tool registration,
  * schema, system prompt, error mapping.
  */
@@ -324,8 +326,8 @@ export abstract class CorpusSearcher {
    *                    registry can classify ABORTED vs ABORTED_BEFORE_DISPATCH.
    *                    Already-coded `HarnessError`s likewise propagate
    *                    unchanged; the consumer wraps only uncoded failures.
-   * @returns hits in descending relevance order, deduped by `(path, heading)`,
-   *          or `[]` when there are no matches.
+   * @returns hits in descending relevance order, with overlapping hits
+   *          suppressed, or `[]` when there are no matches.
    */
   abstract search(
     input: SearchRequest,

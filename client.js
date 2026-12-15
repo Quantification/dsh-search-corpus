@@ -6,7 +6,7 @@
  * Host entry's volatile `tools` config through the shared configForms service.
  */
 window.__ModuleLoader__.load({
-  id: '@quantification/dsh-search-webui',
+  id: '@quantification/dsh-search-corpus',
   factory(require) {
     const React = require('react')
     const h = React.createElement

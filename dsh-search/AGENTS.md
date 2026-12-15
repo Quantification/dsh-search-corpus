@@ -5,7 +5,7 @@ This directory is one package inside an **npm-workspace monorepo**. It is not a 
 ## Repository layout
 
 - The **npm workspaces root, git root, and Cordis bundle root** is one directory up: the directory containing `.git/`. There is no `node_modules/` and no `package-lock.json` in this directory; both live at the root.
-- Sibling packages are the first consumers of anything this package exports (e.g. `../dsh-search-manager`, the agent-facing tool plugin).
+- The bundle package at the root is the first consumer of anything this package exports (e.g. `../src/manager`, the agent-facing tool plugin; `../src/lucivy`, the default engine plugin). Future external engine bundles peer-depend on this package.
 - Shared compiler options live in `../tsconfig.base.json`; this package's `tsconfig.json` extends it.
 
 ## Rules
@@ -16,9 +16,9 @@ This directory is one package inside an **npm-workspace monorepo**. It is not a 
    - `../tsconfig.base.json`
    - `../cordis.patch.yml`
    - `../README.md`
-   - sibling packages (any directory other than `dsh-search/`)
+   - the bundle sources (`../src/`, `../client.js`, `../locale/`)
    Ask before touching any of them.
-3. **No `workspace:` protocol.** npm workspaces only. A dependency on a sibling is `^0.1.0`.
+3. **No `workspace:` protocol.** npm workspaces only. The root bundle package depends on this package as `^0.1.0`.
 4. **Do not commit.** Commit only when explicitly asked.
 
 ## Build and test
@@ -26,8 +26,8 @@ This directory is one package inside an **npm-workspace monorepo**. It is not a 
 From the monorepo root (preferred):
 
 ```bash
-npm run build --workspaces --if-present
-npm test  --workspaces --if-present
+npm run build   # root project references this package; builds both units
+npm test        # root suites (this package has no suite of its own)
 ```
 
 From this directory, `npm run build` also works: npm adds every ancestor's `node_modules/.bin` to `PATH`, so the root's `tsc` is found.
@@ -36,8 +36,8 @@ From this directory, `npm run build` also works: npm adds every ancestor's `node
 
 This is a **contract / Service Definition** package, not an implementation:
 
-- Export types (`SearchRequest`, `SearchHit`, `SearchResult`), an abstract `CorpusSearcher`, the `SearchEngine` interface, and the `SearchEngineRegistry` Cordis service class — no algorithms, no ranking, no indexing, no engine-specific client.
+- Export types (`SearchRequest`, `SearchHit`, `SearchContext`, `SearchResult`), an abstract `CorpusSearcher`, the `SearchEngine` interface, and the `SearchEngineRegistry` Cordis service class — no algorithms, no ranking, no indexing, no engine-specific client, and no settings/UI DTOs (the bundle-internal `ToolSetting` lives in the bundle package's `src/shared/`).
 - No runtime dependencies. `peerDependencies` is `@deepseek-ai/cordis` and `@deepseek-ai/dsh-error` (the `HarnessError` base for coded contract errors); the host supplies both, mirrored in `devDependencies`.
 - This package must not import or reference any search engine or provider implementation. Providers import the contract, never the reverse.
 - This package also owns the bundle's error taxonomy constants, `OperationOutcome`, `SearchEngineNotFoundError`, and `src/logging.ts` (the `$DSH_HOME/logs/dsh-search-corpus.log` exporter installed in `apply()`, plus the shared `formatErrorChain` renderer). The exporter must never throw. See `docs/LOGGING.md` and the root `AGENTS.md` error-handling conventions.
-- **This package now exports a Cordis plugin row (`name = 'dsh-search-registry'`, `inject = []`, `apply()`)** and mounts as plugin `dsh-search-registry`, providing `SearchEngineRegistry` under Cordis service id `search-engine-registry`. Providers (`dsh-lucivy`) and consumers (`dsh-search-manager`) discover engines through that registry instead of direct service registration.
+- **This package now exports a Cordis plugin row (`name = 'dsh-search-registry'`, `inject = []`, `apply()`)** and mounts as plugin `dsh-search-registry`, providing `SearchEngineRegistry` under Cordis service id `search-engine-registry`. Providers (the in-bundle lucivy plugin and future external engine bundles) and consumers (the bundle manager plugin) discover engines through that registry instead of direct service registration.

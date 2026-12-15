@@ -1,6 +1,6 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
-import { statSync } from 'node:fs'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import {
   INDEX_BUILD_FAILED_CODE,
   INDEX_BUILT_CODE,
@@ -8,9 +8,9 @@ import {
   SearchEngineRegistry,
   formatErrorChain,
   type OperationOutcome,
-  type ToolSetting,
 } from '@quantification/dsh-search'
-import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
+import type { ToolSetting } from '../shared/tool-setting.js'
+import { register_tool, unregister_tool } from '../manager/index.js'
 import { DEFAULT_TOOLS } from './defaultTools.js'
 
 /** Stable Cordis plugin identity. Matches the bundle row id in cordis.patch.yml. */
@@ -296,20 +296,21 @@ export function apply(ctx: Context, config: Config): void {
       const toggleOn = Boolean(tool[toggle_name as keyof ToolSetting])
       if (!toggleOn) continue
 
-      // Validate path_to_corpus exists and is a directory (webui responsibility).
-      // A file path must fail here — the provider would otherwise index an
-      // empty corpus and report success.
+      // No path pre-validation here: the provider's build_index asserts
+      // the corpus directory itself and fails coded
+      // (SEARCH_CORPUS_NOT_FOUND), which is the identity this diagnostic
+      // must carry — an uncoded local stat would only lose it.
       let outcome: OperationOutcome
       try {
-        if (!statSync(tool.path_to_corpus).isDirectory()) {
-          throw new Error(`corpus path "${tool.path_to_corpus}" is not a directory`)
-        }
         const registry = ctx['search-engine-registry'] as SearchEngineRegistry
         const searchEngine = registry.getSearchEngine(tool.search_engine_id)
         const build = searchEngine.build_index(tool.path_to_corpus)
         outcome = { ok: true, code: INDEX_BUILT_CODE, message: build.diagnostic_msg }
       } catch (err) {
-        const code = (err as { code?: unknown } | null)?.code
+        // Route only on taxonomy codes: a HarnessError's stable code is
+        // preserved; incidental `.code` properties of uncoded failures
+        // (e.g. Node's ENOENT) are not routable identities and fall back.
+        const code = err instanceof HarnessError ? err.code : undefined
         outcome = {
           ok: false,
           code: typeof code === 'string' && code !== '' ? code : INDEX_BUILD_FAILED_CODE,

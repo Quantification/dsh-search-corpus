@@ -62,7 +62,11 @@ class LucivySearchEngine implements SearchEngine {
     // Build new. Failures throw coded LucivyErrors (SEARCH_CORPUS_NOT_FOUND /
     // SEARCH_INDEX_BUILD_FAILED) — build_index has no failure-result form;
     // see the SearchEngine contract in @quantification/dsh-search.
-    buildIndex(path_to_corpus, indexPath, this.logger)
+    // Close the just-built handle: this method discards it (create()
+    // reopens via the searcher), and leaving it open leaks the lucivy
+    // writer lock — the next open then fails LockBusy and used to be
+    // misread as a corrupt index, triggering a delete-and-rebuild.
+    buildIndex(path_to_corpus, indexPath, this.logger).index.close()
     const build_timestamp = readIndexCreationTime(indexPath)
     this.indexes.set(path_to_corpus, { path_to_index: indexPath, build_timestamp })
     return {
