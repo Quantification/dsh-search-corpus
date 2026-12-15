@@ -83,8 +83,100 @@ window.__ModuleLoader__.load({
         tool_system_prompt_section_order: 3000,
         search_engine_id: '',
         path_to_corpus: '',
+        registrationToggle: false,
+        registrationDiagnostic: '',
+        registrationDiagnosticCode: '',
         indexToggle: false,
+        indexDiagnostic: '',
+        indexDiagnosticCode: '',
       }
+    }
+
+    /**
+     * Transient app-wide notice store (the schedule plugin's DeleteToast
+     * pattern): one observable behind one `shell.overlay` entry, so an
+     * outcome reported from the settings card still shows when the user
+     * has navigated elsewhere. `seq` keys the banner so a repeated report
+     * restarts the auto-dismiss timer.
+     */
+    function createNoticeStore() {
+      let state = null
+      let seq = 0
+      const listeners = new Set()
+      const publish = (next) => {
+        state = next
+        for (const listener of [...listeners]) listener()
+      }
+      return {
+        hooks: {
+          notice: {
+            getSnapshot: () => state,
+            subscribe(listener) {
+              listeners.add(listener)
+              return () => listeners.delete(listener)
+            },
+          },
+        },
+        report(kind, text) {
+          publish({ kind, text: String(text), seq: ++seq })
+        },
+        dismiss() {
+          publish(null)
+        },
+      }
+    }
+
+    const noticeStore = createNoticeStore()
+
+    /** Human-readable text for an unknown thrown value. */
+    function errorText(err) {
+      return err instanceof Error ? err.message : String(err)
+    }
+
+    /** Outcome codes that mean success (everything else with a code is a failure). */
+    const SUCCESS_CODES = new Set([
+      'REGISTERED', 'UNREGISTERED', 'ALREADY_REGISTERED', 'NOT_REGISTERED', 'INDEX_BUILT',
+    ])
+
+    /**
+     * Severity for a persisted diagnostic. The host writes a machine code
+     * next to every diagnostic; legacy strings persisted before codes
+     * existed fall back to the failure prefixes the host used to emit.
+     */
+    function diagnosticSeverity(code, message) {
+      if (code) return SUCCESS_CODES.has(code) ? 'success' : 'failure'
+      return /failed/i.test(message) ? 'failure' : 'success'
+    }
+
+    /**
+     * App-wide transient banner for the `shell.overlay` entry. Own markup
+     * (plugin clients must not import the host UI primitives package):
+     * auto-dismisses after a few seconds, click dismisses immediately.
+     */
+    function NoticeToast(props) {
+      const { useNotice, dismiss } = props
+      const notice = useNotice((s) => s)
+      React.useEffect(() => {
+        if (!notice) return
+        const timer = setTimeout(dismiss, 6000)
+        return () => clearTimeout(timer)
+      }, [notice && notice.seq])
+      if (!notice) return null
+      const failed = notice.kind === 'failure'
+      return h('div', {
+        key: notice.seq,
+        role: failed ? 'alert' : 'status',
+        onClick: dismiss,
+        style: {
+          position: 'fixed', top: '16px', right: '16px', zIndex: 9999,
+          maxWidth: '420px', padding: '10px 14px', borderRadius: '8px',
+          cursor: 'pointer', color: '#fff', fontSize: '13px',
+          backgroundColor: failed
+            ? 'var(--dsw-alias-color-danger, #b91c1c)'
+            : 'var(--dsw-alias-color-success, #15803d)',
+          boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
+        },
+      }, h('span', null, notice.text))
     }
 
     /** Read the current tools array straight from the form, for append indexing. */
@@ -122,7 +214,7 @@ window.__ModuleLoader__.load({
      * add/edit/delete writing through the shared config form.
      */
     function ToolSettingsCard(props) {
-      const { t, useConfig, addTool, saveTool, removeTool, form } = props
+      const { t, useConfig, addTool, saveTool, removeTool, form, reportNotice } = props
       const state = useConfig(s => s)
       const tools = state.status === 'ready' && state.value && Array.isArray(state.value.tools)
         ? state.value.tools
@@ -132,16 +224,48 @@ window.__ModuleLoader__.load({
       const [draft, setDraft] = React.useState(null)
       const [busy, setBusy] = React.useState(false)
       const [notice, setNotice] = React.useState('')
-      const [alert, setAlert] = React.useState(null) // { index, message }
       const alive = React.useRef(true)
       React.useEffect(() => () => { alive.current = false }, [])
 
-      // Surface a fresh registration diagnostic as a close-button alert.
-      // The diagnostic lives on each tool row at tools[i].registrationDiagnostic.
+      // Every persisted diagnostic (registration and index) becomes an
+      // inline alert below; severity comes from the host-written code.
+      const diagnostics = []
+      tools.forEach((tool, index) => {
+        if (!tool) return
+        if (tool.registrationDiagnostic) {
+          const code = tool.registrationDiagnosticCode || ''
+          diagnostics.push({
+            index, kind: 'registration', code, message: tool.registrationDiagnostic,
+            severity: diagnosticSeverity(code, tool.registrationDiagnostic),
+          })
+        }
+        if (tool.indexDiagnostic && tool.indexDiagnostic !== 'absent') {
+          const code = tool.indexDiagnosticCode || ''
+          diagnostics.push({
+            index, kind: 'index', code, message: tool.indexDiagnostic,
+            severity: diagnosticSeverity(code, tool.indexDiagnostic),
+          })
+        }
+      })
+
+      // Also announce each *fresh* diagnostic as an app-wide toast, so a
+      // failure lands even if the user already left this card. Fingerprints
+      // dedupe re-renders and tools-array churn; cleared diagnostics are
+      // forgotten so an identical later failure toasts again.
+      const seenDiagnostics = React.useRef(new Set())
       React.useEffect(() => {
-        const index = tools.findIndex((t) => t && t.registrationDiagnostic && t.registrationDiagnostic.length > 0)
-        if (index >= 0 && alive.current && (alert === null || alert.index !== index)) {
-          setAlert({ index, message: tools[index].registrationDiagnostic })
+        const seen = seenDiagnostics.current
+        const current = new Set()
+        for (const d of diagnostics) {
+          const key = `${d.index}:${d.kind}:${d.code}:${d.message}`
+          current.add(key)
+          if (!seen.has(key)) {
+            seen.add(key)
+            reportNotice(d.severity === 'failure' ? 'failure' : 'success', d.message)
+          }
+        }
+        for (const key of [...seen]) {
+          if (!current.has(key)) seen.delete(key)
         }
       }, [tools])
 
@@ -153,13 +277,43 @@ window.__ModuleLoader__.load({
         Promise.resolve().then(task).then((ok) => {
           if (!alive.current) return
           setBusy(false)
-          if (ok === false) setNotice(t('writeRefused'))
-          else if (after) after()
-        }).catch(() => {
+          if (ok === false) {
+            setNotice(t('writeRefused'))
+            reportNotice('failure', t('writeRefused'))
+          } else if (after) after()
+        }).catch((err) => {
           if (!alive.current) return
           setBusy(false)
           setNotice(t('writeRefused'))
+          reportNotice('failure', `${t('writeRefused')} ${errorText(err)}`)
         })
+      }
+
+      /**
+       * Fire-and-report a config mutate: a refusal or rejection surfaces as
+       * an app-wide toast carrying the real cause, instead of the toggle
+       * silently not moving. (The host persists the outcome diagnostic,
+       * which the diagnostics effect above then also announces inline.)
+       */
+      function mutateAndReport(ops) {
+        Promise.resolve()
+          .then(() => form.mutate(ops))
+          .then((ok) => {
+            if (ok === false && alive.current) reportNotice('failure', t('writeRefused'))
+          })
+          .catch((err) => {
+            if (alive.current) reportNotice('failure', `${t('writeRefused')} ${errorText(err)}`)
+          })
+      }
+
+      /** Clear one diagnostic (message + code) with the reporting mutate above. */
+      function dismissDiagnostic(d) {
+        const field = d.kind === 'registration' ? 'registrationDiagnostic' : 'indexDiagnostic'
+        const codeField = d.kind === 'registration' ? 'registrationDiagnosticCode' : 'indexDiagnosticCode'
+        mutateAndReport([
+          { op: 'set', path: ['tools', String(d.index), field], value: '' },
+          { op: 'set', path: ['tools', String(d.index), codeField], value: '' },
+        ])
       }
 
       function startAdd() {
@@ -213,13 +367,6 @@ window.__ModuleLoader__.load({
         return FIELDS.some(field => String(draft[field] ?? '') !== String(current[field] ?? ''))
       }
 
-      function closeAlert() {
-        setAlert(null)
-        if (alert && alert.index != null) {
-          form.mutate([{ op: 'set', path: ['tools', String(alert.index), 'registrationDiagnostic'], value: '' }])
-        }
-      }
-
       function toggleTool(index) {
         const tool = tools[index]
         if (!tool) return
@@ -231,7 +378,7 @@ window.__ModuleLoader__.load({
           return
         }
 
-        form.mutate([{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: wanted }])
+        mutateAndReport([{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: wanted }])
       }
 
       function toggleIndex(index) {
@@ -245,7 +392,7 @@ window.__ModuleLoader__.load({
           return
         }
 
-        form.mutate([{ op: 'set', path: ['tools', String(index), 'indexToggle'], value: wanted }])
+        mutateAndReport([{ op: 'set', path: ['tools', String(index), 'indexToggle'], value: wanted }])
       }
 
       function toggle(index) {
@@ -378,15 +525,17 @@ window.__ModuleLoader__.load({
       return h('div', { style: { display: 'block' } },
         header,
         notice ? h('p', { role: 'status', style: { color: 'inherit' } }, notice) : null,
-        alert ? h('div', {
-          role: 'alert',
+        ...diagnostics.map((d) => h('div', {
+          key: `${d.index}:${d.kind}`,
+          role: d.severity === 'failure' ? 'alert' : 'status',
           style: {
             border: '1px solid currentColor', borderRadius: '6px', padding: '8px',
             marginBottom: '8px', backgroundColor: 'rgba(0,0,0,0.05)',
           },
         },
-          h('p', { style: { margin: 0, marginBottom: '6px' } }, alert.message),
-          h('button', { type: 'button', onClick: closeAlert }, t('diagnosticClosed'))) : null,
+          h('p', { style: { margin: 0, marginBottom: '6px' } },
+            `${tools[d.index] && tools[d.index].tool_name ? `${tools[d.index].tool_name}: ` : ''}${d.message}`),
+          h('button', { type: 'button', onClick: () => dismissDiagnostic(d) }, t('diagnosticClosed')))),
         body)
     }
 
@@ -394,6 +543,14 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale', 'configForms'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en, zh }))
+        // App-wide transient notices, independent of the settings card's
+        // lifetime: outcomes reported anywhere in this plugin still show.
+        ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay',
+          id: 'dsh-search-corpus.notice',
+          locale: NS,
+          inject: () => ({ hooks: noticeStore.hooks, dismiss: noticeStore.dismiss }),
+        }, NoticeToast)))
         ctx.effect(() => ctx.configForms.whileServed([SETTINGS_NS], () => {
           const form = ctx.configForms.get(SETTINGS_NS)
           const unregister = ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
@@ -403,14 +560,17 @@ window.__ModuleLoader__.load({
             inject: () => ({
               hooks: { config: form },
               form,
+              reportNotice: (kind, text) => noticeStore.report(kind, text),
               addTool: (value) => {
                 const index = currentTools(form).length
                 form.mutate([
                   { op: 'set', path: ['tools', String(index)], value: Object.assign({}, value, {
                     registrationToggle: false,
                     registrationDiagnostic: '',
+                    registrationDiagnosticCode: '',
                     indexToggle: false,
                     indexDiagnostic: '',
+                    indexDiagnosticCode: '',
                   }) },
                 ])
               },

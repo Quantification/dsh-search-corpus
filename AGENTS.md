@@ -67,6 +67,17 @@ dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
 - `dsh-search-manager` declares `inject: ['tools', 'systemPrompt', 'search-engine-registry']`; `dsh-search-webui` declares `inject: ['search-engine-registry', 'dsh-search-manager-ready']`; `dsh-lucivy` declares `inject: ['search-engine-registry', 'dsh-search-webui-ready']`. The two `*-ready` services are pure ordering indicators: `dsh-search-manager` provides `dsh-search-manager-ready` after `bindContext()`, and `dsh-search-webui` provides `dsh-search-webui-ready` after subscribing to `SearchEngineRegistry.setOnSearchEngineRegistrationHandler`. This guarantees `dsh-lucivy.apply()` runs only after the manager is bound and the webui handler is subscribed.
 - Peer dependencies are declared per package and supplied by the DSH host at runtime.
 
+## Error handling & logging conventions
+
+Operator-facing detail lives in `docs/LOGGING.md`. The invariants future changes must preserve:
+
+- **Route on codes, never message text.** Lifecycle outcomes are structured `OperationOutcome {ok, code, message}` (constants in `@quantification/dsh-search`); thrown failures are `HarnessError`s with stable codes and chained `cause`. Tests assert `name`/`code`/`cause`, never message regexes.
+- **Manager passthrough rule:** already-coded errors and abort reasons (`signal.reason` / `AbortError`-named) propagate through `searchCorpus` unchanged; only uncoded failures are wrapped as `SEARCH_FAILED`. Wrapping an abort would break the tool pipeline's ABORTED classification.
+- **No silent catches.** Skipped files/dirs are counted and warn-aggregated; a missing/unreadable corpus or index fails coded — never a silently "successful" empty index. Empty results mean "searched, no matches", nothing else.
+- **One durable log:** `$DSH_HOME/logs/dsh-search-corpus.log` via the exporter in `dsh-search/src/logging.ts` (installed in `dsh-search-registry` `apply()`). The exporter must never throw. Log at the catching boundary, once; never log query text or snippets.
+- **Diagnostic writes are deferred by design — do not "simplify".** The WebUI host must not call `settings.mutate` from the `loader/volatile-update` handler or any continuation spawned inside it: that runs in the client's HMR transaction (`AsyncLocalStorage` guard), and timers spawned there inherit the context and are rejected as nested forever. Writes flush from the apply-time interval instead (created outside any transaction). The host's own toggle flip-backs are marked (`expectedFlipBacks`) so the re-dispatched volatile update isn't mistaken for a user toggle-off overwriting the failure diagnostic.
+- **Registration is transactional:** prompt-section rollback if `tools.register` throws; unregister attempts every disposer + searcher `close()` and always removes the entry. `bindContext` is effect-owned (fiber disposal revokes registrations and clears the binding) — do not reintroduce write-once module state.
+
 ## Git conventions
 
 - Commit only when explicitly asked by the user.

@@ -9,7 +9,7 @@ export const inject = ['tools', 'systemPrompt', 'search-engine-registry'];
  *
  * Accepts a single `ToolSetting` object (options-object pattern), owns all
  * wiring/composition necessary for tool registration (system-prompt section +
- * `ctx.tools.register()`), and returns a diagnostic string.
+ * `ctx.tools.register()`), and returns a structured {@link OperationOutcome}.
  *
  * Invoked on demand by dsh-search-webui's "register tool" switch, not by any
  * factory-registration callback.

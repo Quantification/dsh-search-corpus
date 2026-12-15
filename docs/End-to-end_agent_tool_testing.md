@@ -23,7 +23,9 @@ class MockCorpusSearcher extends CorpusSearcher {
 
   async search(input) {
     if (typeof input.query !== 'string' || input.query.trim() === '') {
-      throw new Error('query must be non-empty')
+      // Invalid queries throw the coded ToolArgsError (INVALID_ARGS),
+      // never a plain Error — tests assert name/code, not message text.
+      throw new ToolArgsError(['Search query must be non-empty after trimming'])
     }
     return [{
       path: '/mock/corpus/stub.md',
@@ -66,7 +68,7 @@ The runnable version of this unit test lives in `test/search-corpus-unit.mjs`.
 
 The `search_corpus` tool is registered by Cordis plugin `dsh-search-manager` (`inject: ['tools', 'systemPrompt', 'search-engine-registry']`). It delegates to a `CorpusSearcher` obtained from the `SearchEngineRegistry` Cordis service, which is populated by provider `dsh-lucivy` registering its `SearchEngine`.
 
-**Important:** `dsh-search-manager`'s `apply()` binds the Cordis context (write-once) and signals `dsh-search-manager-ready`. Tool registration is driven on-demand by the WebUI "register tool" toggle via `register_tool()`, invoked from `dsh-search-webui`'s SearchEngine-registration handler.
+**Important:** `dsh-search-manager`'s `apply()` binds the Cordis context (owned by the plugin fiber's effect: disposal revokes live registrations and clears the binding, so a reload can bind again) and signals `dsh-search-manager-ready`. Tool registration is driven on-demand by the WebUI "register tool" toggle via `register_tool()`, invoked from `dsh-search-webui`'s SearchEngine-registration handler. Registration is transactional (prompt-section rollback on failure) and reports a structured `OperationOutcome` (`ok`/`code`/`message`).
 
 The end-to-end test mirrors the real plugin chain in dependency order:
 
@@ -119,9 +121,15 @@ const toolSettings = [{
   tool_system_prompt_section: 'Use search_corpus to locate relevant sections.',
   tool_system_prompt_section_order: 3000,
   search_engine_id: 'lucivy',
-  path_to_corpus: 'dsh-lucivy/tmp/stub/corpus-stub.md',
+  // Corpus roots are directories; the stub fixture lives in
+  // test/fixtures/stub-corpus/ (STUB_DIR in the runnable test).
+  path_to_corpus: STUB_DIR,
   registrationToggle: true,
   registrationDiagnostic: '',
+  registrationDiagnosticCode: '',
+  indexToggle: false,
+  indexDiagnostic: 'absent',
+  indexDiagnosticCode: '',
 }]
 const config = { tools: { get: () => toolSettings } }
 applyWebui(ctx, config)
@@ -150,7 +158,12 @@ const result = await toolDef.execute(
 | Line coordinates | `start_line`/`end_line` are 1-based, inclusive, `end_line >= start_line` |
 | `path` resolves with `read` | `read(path, { offset: start_line, limit: end_line - start_line + 1 })` returns the snippet's lines |
 | Snippet is verbatim | `snippet` is a contiguous substring of raw lines between `start_line` and `end_line` |
-| Empty query rejection | `search({ query: '   ' })` throws |
+| Empty query rejection | `search({ query: '   ' })` throws `ToolArgsError` with `code === 'INVALID_ARGS'` (assert code/name, never message text) |
+| Uncoded engine failure | Wrapped as `SearchCorpusError` with `code === 'SEARCH_FAILED'` and the original error as `cause` |
+| Coded failure / abort passthrough | `ToolArgsError` instance and abort `signal.reason` propagate unchanged (identity, not copies) |
+| Unknown engine / bad corpus | `SEARCH_ENGINE_NOT_FOUND` from the registry; `SEARCH_CORPUS_NOT_FOUND` for missing or file corpus paths — never a silently successful empty index |
+| Corrupt index recovery | Unparseable sidecar triggers one rebuild; search then returns hits |
+| Registration transaction | `tools.register` failure rolls back the system-prompt section and closes the searcher; unregister isolates disposer failures and always removes the entry |
 | Dedupe by `(path, heading)` | No duplicate `(path, heading)` pairs in results |
 
 ## Running the test
@@ -159,35 +172,33 @@ From the bundle root directory:
 
 ```bash
 npm run build --workspaces --if-present   # compile TS to lib/
-npm test                                   # run node test/search-corpus-e2e.mjs
+npm test                                   # e2e + unit + lifecycle + client suites
 ```
 
-The root `package.json` defines:
+The root `package.json` test script chains four suites:
 
-```json
-"scripts": {
-  "build": "tsc -b tsconfig.json",
-  "test": "node test/search-corpus-e2e.mjs"
-}
-```
+- `test/search-corpus-e2e.mjs` — the full Cordis plugin chain above, plus coded-error and corrupt-index cases.
+- `test/search-corpus-unit.mjs` — `createSearchCorpusTool` error wrapping/passthrough semantics.
+- `test/search-corpus-lifecycle.mjs` — registration transactions (rollback, isolated unregister, searcher close, effect-owned re-bind) and the WebUI host's deferred diagnostic writes.
+- `test/search-corpus-client.mjs` — headless client notice-store wiring (real rendering is verified in the Web GUI).
 
 The test file imports from the built `lib/` directories using relative paths, so it works after `npm run build` without needing the full DSH host, an LLM provider, or a session.
 
 ## Example output
 
 ```
-=== Unit-level test: createSearchCorpusTool directly ===
-Tool name: search_corpus
-Result: [...]
-Unit-level test: PASSED
-
 === End-to-end test: Cordis plugin chain ===
-Webui handler registration diagnostic: Tool "search_corpus" registered (engine "lucivy").
 Tool registered: search_corpus
 Tool result: [...]
 End-to-end test: PASSED
 
+Happy path: PASSED
+Uncoded failure wrapping (code + cause): PASSED
+ToolArgsError passthrough: PASSED
+Abort passthrough: PASSED
 All tests passed.
+...
+Client notice store (headless): PASSED
 ```
 
 ## References

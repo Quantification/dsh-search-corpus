@@ -18,7 +18,8 @@ A structured, session-grounded guide to how DeepSeek Harness (DSH) and Cordis lo
 10. [Service Isolation and `corpus-search-engine`](#service-isolation-and-corpus-search-engine)
 11. [Walkthrough: Moving `dsh-lucivy` Out of the Root Bundle](#walkthrough-moving-dsh-lucivy-out-of-the-root-bundle)
 12. [Other Notable Mechanics](#other-notable-mechanics)
-13. [Quick Reference Cheat Sheet](#quick-reference-cheat-sheet)
+13. [Diagnostics and Logs (dsh-search-corpus)](#diagnostics-and-logs-dsh-search-corpus)
+14. [Quick Reference Cheat Sheet](#quick-reference-cheat-sheet)
 
 ---
 
@@ -518,6 +519,16 @@ Plugin Manager reads `meta.title`/`meta.description` from exported locale JSON a
 
 ---
 
+## Diagnostics and Logs (dsh-search-corpus)
+
+The bundle's log file, error codes, alert surfacing, and
+troubleshooting recipes are documented in **[LOGGING.md](LOGGING.md)**
+(the short version: `$DSH_HOME/logs/dsh-search-corpus.log`, JSONL,
+codes + cause chains, no query text — and failures also surface as
+settings-card alerts and app-wide toasts).
+
+---
+
 ## Quick Reference Cheat Sheet
 
 | Task | Command / File |
@@ -530,6 +541,7 @@ Plugin Manager reads `meta.title`/`meta.description` from exported locale JSON a
 | Insert into a group | `{ id: <group-id>, insert: [ { id: ..., name: ... } ] }` |
 | Isolate a service | `isolate: { <service-name>: true }` under a group |
 | Build a workspace package | `npm run build --workspace <pkg>` from repo root |
+| Bundle log file | `$DSH_HOME/logs/dsh-search-corpus.log` (JSONL; see Diagnostics and Logs) |
 | Never edit | `cordis.yml` (always regenerated empty) |
 
 ---

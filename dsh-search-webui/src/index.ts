@@ -1,7 +1,15 @@
 import z from '@deepseek-ai/schemastery'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import { statSync } from 'node:fs'
-import { SearchEngine, SearchEngineRegistry, formatErrorChain, type ToolSetting } from '@quantification/dsh-search'
+import {
+  INDEX_BUILD_FAILED_CODE,
+  INDEX_BUILT_CODE,
+  SearchEngine,
+  SearchEngineRegistry,
+  formatErrorChain,
+  type OperationOutcome,
+  type ToolSetting,
+} from '@quantification/dsh-search'
 import { register_tool, unregister_tool } from '@quantification/dsh-search-manager'
 import { DEFAULT_TOOLS } from './defaultTools.js'
 
@@ -32,10 +40,14 @@ const toolSettingSchema = z.object({
   registrationToggle: z.boolean().default(false),
   /** Last registration diagnostic string for this tool. */
   registrationDiagnostic: z.string().default(''),
+  /** Machine-routable code of the last registration outcome (drives client alert severity). */
+  registrationDiagnosticCode: z.string().default(''),
   /** Whether the search index for this tool's corpus exists. */
   indexToggle: z.boolean().default(false),
   /** Human-readable index status; when index exists, must contain "created ${creation_datetime}". */
   indexDiagnostic: z.string().default('absent'),
+  /** Machine-routable code of the last index-build outcome (drives client alert severity). */
+  indexDiagnosticCode: z.string().default(''),
 })
 
 /**
@@ -127,21 +139,96 @@ export function apply(ctx: Context, config: Config): void {
   const registry = ctx['search-engine-registry'] as SearchEngineRegistry
   const log = ctx.logger('dsh-search-corpus.webui')
 
+  type SettingsOp = { op: string; path: readonly string[]; value: unknown }
+
   /**
-   * Persist a diagnostic (and any accompanying toggle flip-back) without
-   * ever throwing into the caller. A failed write is the failure of the
-   * failure-reporting channel itself, so it is logged with its full cause
-   * chain — this is the one place the bundle used to log `{}`
-   * (two-arg `logger.error(msg, error)` formatting drops the error).
+   * Persist diagnostics (and any accompanying toggle flip-backs) without
+   * ever throwing into the caller.
+   *
+   * Writes are queued and flushed by an interval created here, at apply
+   * time. That origin matters: the `loader/volatile-update` handler runs
+   * inside the client's settings transaction (`hmr.runExclusive`, guarded
+   * by an AsyncLocalStorage nesting check), and *any* async continuation
+   * spawned from inside that transaction — timers included — inherits the
+   * "inside transaction" context, so a deferred `settings.mutate` there
+   * is still rejected ("HMR transactions cannot be nested") no matter how
+   * long it waits. The interval below was created outside any transaction
+   * (boot mounting is not wrapped in `runExclusive`), so its callback
+   * carries no transaction context and its mutate is accepted and queued
+   * on the HMR operations chain like any external write.
+   *
+   * A failed flush re-queues its batch for the next tick, up to a small
+   * attempt budget, then logs with its full cause chain: a failed write
+   * is the failure of the failure-reporting channel itself.
    */
-  const writeDiagnostic = (
-    ops: readonly { op: string; path: readonly string[]; value: unknown }[],
-    failureContext: string,
-  ): void => {
-    if (!settings) return
-    void settings.mutate('dsh-search-webui', ops).catch((error: unknown) => {
-      log.error(`dsh-search-webui: failed to write ${failureContext}: ${formatErrorChain(error)}`)
+  let pendingOps: SettingsOp[] = []
+  let pendingContexts: string[] = []
+  let flushAttempts = 0
+  let writeDisposed = false
+
+  const flushPendingDiagnostics = (): void => {
+    if (writeDisposed || !settings || pendingOps.length === 0) return
+    const batchOps = pendingOps
+    const batchContexts = pendingContexts
+    pendingOps = []
+    pendingContexts = []
+    void settings.mutate('dsh-search-webui', batchOps).catch((error: unknown) => {
+      const chain = formatErrorChain(error)
+      flushAttempts++
+      if (flushAttempts <= 3 && !writeDisposed) {
+        // Re-queue at the front; the next interval tick retries.
+        pendingOps = [...batchOps, ...pendingOps]
+        pendingContexts = [...batchContexts, ...pendingContexts]
+        return
+      }
+      flushAttempts = 0
+      log.error(`dsh-search-webui: failed to write ${batchContexts.join(', ')}: ${chain}`)
     })
+  }
+
+  const flushInterval = setInterval(flushPendingDiagnostics, 200)
+  // A pending diagnostic must never keep the process alive on its own
+  // (host shutdown, short-lived test processes embedding this plugin).
+  ;(flushInterval as { unref?: () => void }).unref?.()
+  ctx.effect(() => () => {
+    writeDisposed = true
+    clearInterval(flushInterval)
+  })
+
+  const writeDiagnostic = (ops: readonly SettingsOp[], failureContext: string): void => {
+    if (!settings || writeDisposed) return
+    pendingOps.push(...ops)
+    pendingContexts.push(failureContext)
+    flushAttempts = 0
+  }
+
+  /**
+   * Tools whose registration toggle the host itself flips back off after a
+   * failed turn-on. That flip-back commit re-enters the volatile handler
+   * as an apparent user toggle-off; without this marker it would run
+   * `unregister_tool`, get a benign `NOT_REGISTERED` success, and
+   * overwrite the failure diagnostic that explains the flip-back.
+   */
+  const expectedFlipBacks = new Set<string>()
+
+  /**
+   * Persist one registration outcome (message + code). When `flipBackOnFailure`
+   * and the outcome failed, also flip the toggle off and mark the expected
+   * flip-back so the resulting volatile dispatch is recognized as host-caused.
+   */
+  const persistRegistrationOutcome = (
+    index: number,
+    tool: ToolSetting,
+    outcome: OperationOutcome,
+    flipBackOnFailure: boolean,
+  ): void => {
+    const flipBack = flipBackOnFailure && !outcome.ok
+    if (flipBack) expectedFlipBacks.add(tool.tool_name)
+    writeDiagnostic([
+      { op: 'set', path: ['tools', String(index), 'registrationDiagnostic'], value: outcome.message },
+      { op: 'set', path: ['tools', String(index), 'registrationDiagnosticCode'], value: outcome.code },
+      ...(flipBack ? [{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: false }] : []),
+    ], 'registration diagnostic')
   }
 
   // Subscribe to factory registrations before signalling readiness. Providers
@@ -154,18 +241,13 @@ export function apply(ctx: Context, config: Config): void {
       if (!tool || !tool.registrationToggle) continue
       if (tool.search_engine_id !== searchEngine.search_engine_id) continue
 
-      const result = register_tool(tool)
-      // Phase B replaces this string contract with structured outcomes;
-      // until then the failure prefix is the machine-readable signal here.
-      const failed = result.startsWith('Registration failed')
-      if (failed) log.error(`dsh-search-corpus: ${result}`)
+      const outcome = register_tool(tool)
 
-      // On failure flip the toggle back off: the switch must not claim a
-      // registration that does not exist.
-      writeDiagnostic([
-        { op: 'set', path: ['tools', String(i), 'registrationDiagnostic'], value: result },
-        ...(failed ? [{ op: 'set', path: ['tools', String(i), 'registrationToggle'], value: false }] : []),
-      ], 'registration diagnostic')
+      // Persist code + message (the client routes alert severity on the
+      // code); the manager already logs the outcome, so no duplicate log
+      // line here. On failure the toggle flips back off (marked, so the
+      // flip-back dispatch is not mistaken for a user toggle-off).
+      persistRegistrationOutcome(i, tool, outcome, true)
     }
   })
 
@@ -191,19 +273,18 @@ export function apply(ctx: Context, config: Config): void {
     )) {
       const toggleOn = Boolean(tool[toggle_name as keyof ToolSetting])
 
-      let result: string
-      if (toggleOn) {
-        result = register_tool(tool)
-      } else {
-        result = unregister_tool(tool.tool_name)
-      }
-      const failed = result.startsWith('Registration failed') || result.startsWith('Unregistration failed')
-      if (failed) log.error(`dsh-search-corpus: ${result}`)
+      // Host-caused flip-back of a failed turn-on: the failure diagnostic
+      // is already persisted/queued; do not overwrite it with the benign
+      // NOT_REGISTERED outcome an unregister call would produce here.
+      if (!toggleOn && expectedFlipBacks.delete(tool.tool_name)) continue
 
-      writeDiagnostic([
-        { op: 'set', path: ['tools', String(index), 'registrationDiagnostic'], value: result },
-        ...(failed && toggleOn ? [{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: false }] : []),
-      ], 'registration diagnostic')
+      const outcome: OperationOutcome = toggleOn
+        ? register_tool(tool)
+        : unregister_tool(tool.tool_name)
+
+      // Flip back only a failed turn-on: a failed turn-off leaves the
+      // user's "off" intent in place and reports via the diagnostic.
+      persistRegistrationOutcome(index, tool, outcome, toggleOn)
     }
 
     // Handle indexToggle changes: only false → true transitions initiate a build.
@@ -218,8 +299,7 @@ export function apply(ctx: Context, config: Config): void {
       // Validate path_to_corpus exists and is a directory (webui responsibility).
       // A file path must fail here — the provider would otherwise index an
       // empty corpus and report success.
-      let result: string
-      let failed = false
+      let outcome: OperationOutcome
       try {
         if (!statSync(tool.path_to_corpus).isDirectory()) {
           throw new Error(`corpus path "${tool.path_to_corpus}" is not a directory`)
@@ -227,19 +307,24 @@ export function apply(ctx: Context, config: Config): void {
         const registry = ctx['search-engine-registry'] as SearchEngineRegistry
         const searchEngine = registry.getSearchEngine(tool.search_engine_id)
         const build = searchEngine.build_index(tool.path_to_corpus)
-        result = build.diagnostic_msg
+        outcome = { ok: true, code: INDEX_BUILT_CODE, message: build.diagnostic_msg }
       } catch (err) {
-        failed = true
-        result = formatErrorChain(err)
+        const code = (err as { code?: unknown } | null)?.code
+        outcome = {
+          ok: false,
+          code: typeof code === 'string' && code !== '' ? code : INDEX_BUILD_FAILED_CODE,
+          message: formatErrorChain(err),
+        }
         log.error(
           `dsh-search-corpus: index build failed for tool "${tool.tool_name}" `
-          + `(engine "${tool.search_engine_id}", corpus "${tool.path_to_corpus}"): ${result}`,
+          + `(engine "${tool.search_engine_id}", corpus "${tool.path_to_corpus}", code "${outcome.code}"): ${outcome.message}`,
         )
       }
 
       writeDiagnostic([
-        { op: 'set', path: ['tools', String(index), 'indexDiagnostic'], value: result },
-        ...(failed ? [{ op: 'set', path: ['tools', String(index), 'indexToggle'], value: false }] : []),
+        { op: 'set', path: ['tools', String(index), 'indexDiagnostic'], value: outcome.message },
+        { op: 'set', path: ['tools', String(index), 'indexDiagnosticCode'], value: outcome.code },
+        ...(outcome.ok ? [] : [{ op: 'set', path: ['tools', String(index), 'indexToggle'], value: false }]),
       ], 'index diagnostic')
     }
 

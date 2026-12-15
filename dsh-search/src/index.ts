@@ -96,10 +96,14 @@ export interface ToolSetting {
   registrationToggle: boolean
   /** Last registration diagnostic string for this tool. */
   registrationDiagnostic: string
+  /** Machine-routable code of the last registration outcome; `''` when none or legacy-persisted. */
+  registrationDiagnosticCode?: string
   /** Whether the search index for this tool's corpus exists. */
   indexToggle: boolean
   /** Human-readable index status; when index exists, must contain "created ${creation_datetime}". */
   indexDiagnostic: string
+  /** Machine-routable code of the last index-build outcome; `''` when none or legacy-persisted. */
+  indexDiagnosticCode?: string
 }
 
 /**
@@ -160,6 +164,38 @@ export const SEARCH_ENGINE_NOT_FOUND_CODE = 'SEARCH_ENGINE_NOT_FOUND'
  * Route on this, never on message text.
  */
 export const SEARCH_FAILED_CODE = 'SEARCH_FAILED'
+
+/**
+ * Outcome codes for lifecycle operations (tool registration, index builds)
+ * reported through {@link OperationOutcome} and persisted next to the
+ * human-readable diagnostic. Route on `code`, never on message text.
+ * Provider failures keep their own codes (e.g. `SEARCH_CORPUS_NOT_FOUND`)
+ * when one is available; the `*_FAILED` fallbacks cover uncoded failures.
+ */
+export const REGISTERED_CODE = 'REGISTERED'
+export const UNREGISTERED_CODE = 'UNREGISTERED'
+export const ALREADY_REGISTERED_CODE = 'ALREADY_REGISTERED'
+export const NOT_REGISTERED_CODE = 'NOT_REGISTERED'
+export const CONTEXT_NOT_BOUND_CODE = 'CONTEXT_NOT_BOUND'
+export const CONTEXT_ALREADY_BOUND_CODE = 'CONTEXT_ALREADY_BOUND'
+export const INVALID_SEARCHER_CODE = 'INVALID_SEARCHER'
+export const REGISTRATION_FAILED_CODE = 'REGISTRATION_FAILED'
+export const UNREGISTRATION_FAILED_CODE = 'UNREGISTRATION_FAILED'
+export const INDEX_BUILT_CODE = 'INDEX_BUILT'
+export const INDEX_BUILD_FAILED_CODE = 'INDEX_BUILD_FAILED'
+
+/**
+ * Structured result of a lifecycle operation (registration, index build).
+ * `message` is the human-readable diagnostic persisted for display and is
+ * chain-rendered (`a: b: c`) so nested causes survive; `code` is the
+ * machine-routable identity. `ok === false` means the desired end state
+ * was not reached (callers flip user-facing toggles back accordingly).
+ */
+export interface OperationOutcome {
+  readonly ok: boolean
+  readonly code: string
+  readonly message: string
+}
 
 /**
  * Thrown when a `search_engine_id` has no registered {@link SearchEngine}.

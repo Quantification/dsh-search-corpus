@@ -13,7 +13,9 @@ export const DEFAULT_TOOLS: ToolSetting[] = [
     path_to_corpus: 'dsh-lucivy/tmp/stub',
     registrationToggle: false,
     registrationDiagnostic: '',
+    registrationDiagnosticCode: '',
     indexToggle: false,
     indexDiagnostic: 'absent',
+    indexDiagnosticCode: '',
   },
 ]
