@@ -25,7 +25,7 @@ export function apply(ctx: Context): void {
   const factory: SearchEngineFactory = {
     search_engine_id: 'lucivy',
     name: 'Lucivy',
-    description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
+    description: 'Lucivy search engine adapter for @quantification/dsh-search-corpus package bundle',
     create: (path_to_corpus: string): SearchEngine => new LucivySearchEngine(path_to_corpus),
     build_index: (path_to_corpus: string): IndexBuildResult => ({
       path_to_index: `${path_to_corpus}/.index/lucivy`,

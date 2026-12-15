@@ -93,7 +93,7 @@ export interface ToolSetting {
 }
 
 /**
- *  Abstracts away search engine implementation and adapts its API to the one used in this bundle.
+ *  Abstracts away search engine implementation and adapts its API to the one used in this bundle. Owns indexing machinery.
  *  
  * Creates a {@link SearchEngine} instance bound to a Cordis context and to a specific texts corpus directory (uses index behind the scene).
  *
@@ -123,6 +123,18 @@ export interface SearchEngineFactory {
    *          index-build failures.
    */
   build_index(path_to_corpus: string): IndexBuildResult
+}
+
+/**
+ * Result of `SearchEngineFactory.build_index`.
+ */
+export interface IndexBuildResult {
+  /** Absolute path to the built index directory or artifact. */
+  path_to_index: string
+  /** Index creation timestamp (ISO-8601). */
+  build_timestamp: string
+  /** Human-readable diagnostic; on success contains "created ${creation_datetime}". On failure describes the error. */
+  diagnostic_msg: string
 }
 
 /**
@@ -193,18 +205,6 @@ export interface SearchHit {
 
 /** Output of a search: an array of hits in descending relevance order. */
 export type SearchResult = SearchHit[];
-
-/**
- * Result of `SearchEngineFactory.build_index`.
- */
-export interface IndexBuildResult {
-  /** Absolute path to the built index directory or artifact. */
-  path_to_index: string
-  /** Index creation timestamp (ISO-8601). */
-  build_timestamp: string
-  /** Human-readable diagnostic; on success contains "created ${creation_datetime}". On failure describes the error. */
-  diagnostic_msg: string
-}
 
 /**
  * Abstract search service implemented by a search-engine plugin and consumed
