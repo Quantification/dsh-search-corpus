@@ -112,6 +112,17 @@ export interface SearchEngineFactory {
 
   /** Create a SearchEngine instance. */
   create(path_to_corpus: string): SearchEngine
+
+  /**
+   * Build (or rebuild) the search index for `path_to_corpus`.
+   *
+   * @param path_to_corpus - path to the corpus root this engine searches.
+   * @returns `IndexBuildResult` describing the built index location, creation
+   *          timestamp, and a human-readable diagnostic. The method returns a
+   *          result in both success and failure cases and does not throw for
+   *          index-build failures.
+   */
+  build_index(path_to_corpus: string): IndexBuildResult
 }
 
 /**
@@ -184,6 +195,18 @@ export interface SearchHit {
 export type SearchResult = SearchHit[];
 
 /**
+ * Result of `SearchEngineFactory.build_index`.
+ */
+export interface IndexBuildResult {
+  /** Absolute path to the built index directory or artifact. */
+  path_to_index: string
+  /** Index creation timestamp (ISO-8601). */
+  build_timestamp: string
+  /** Human-readable diagnostic; on success contains "created ${creation_datetime}". On failure describes the error. */
+  diagnostic_msg: string
+}
+
+/**
  * Abstract search service implemented by a search-engine plugin and consumed
  * by the agent-facing plugin.
  *
@@ -214,15 +237,4 @@ export abstract class SearchEngine {
     input: SearchRequest,
     opts: { limit?: number; signal: AbortSignal },
   ): Promise<SearchResult>;
-
-  /**
-   * Build (or rebuild) the search index for `path_to_corpus`.
-   *
-   * @returns On success: `created ${creation_datetime} ${search_engine} index for ${path/to/corpus}`,
-   *          where `creation_datetime` is the index creation timestamp, `search_engine` is the
-   *          provider's stable id, and `path/to/corpus` is `this.path_to_corpus`.
-   *          On failure: the error message as a string. The method returns a string in both
-   *          cases and does not throw for index-build failures.
-   */
-  abstract build_index(): string;
 }

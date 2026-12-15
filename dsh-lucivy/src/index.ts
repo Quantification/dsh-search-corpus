@@ -1,5 +1,5 @@
 import { LucivySearchEngine } from './lucivy-search-engine.js'
-import { SearchEngineFactory, SearchEngine, SEFactoriesRegistry } from '@quantification/dsh-search'
+import { SearchEngineFactory, SearchEngine, IndexBuildResult, SEFactoriesRegistry } from '@quantification/dsh-search'
 import { type Context } from '@deepseek-ai/cordis'
 
 export const name = 'dsh-lucivy'
@@ -27,6 +27,11 @@ export function apply(ctx: Context): void {
     name: 'Lucivy',
     description: 'Stub Lucivy-backed search engine for @quantification/dsh-search',
     create: (path_to_corpus: string): SearchEngine => new LucivySearchEngine(path_to_corpus),
+    build_index: (path_to_corpus: string): IndexBuildResult => ({
+      path_to_index: `${path_to_corpus}/.index/lucivy`,
+      build_timestamp: new Date().toISOString(),
+      diagnostic_msg: 'Index build stub: no index artifacts produced.',
+    }),
   }
   registry.register(factory)
 }

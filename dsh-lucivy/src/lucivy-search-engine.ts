@@ -128,8 +128,4 @@ export class LucivySearchEngine extends SearchEngine {
     this.index.close()
   }
 
-  /** @inheritdoc */
-  build_index(): string {
-    return ""
-  }
 }
