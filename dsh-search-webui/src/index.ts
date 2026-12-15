@@ -128,7 +128,7 @@ export function apply(ctx: Context, config: Config): void {
   // Subscribe to factory registrations before signalling readiness. Providers
   // (dsh-lucivy) are gated on dsh-search-webui-ready, which we provide after
   // this subscription, so no factory can register before the handler is set.
-  registry.setOnSearchEngineRegistrationHandler((factory: SearchEngineFactory): void => {
+  registry.setOnSEFRegistrationHandler((factory: SearchEngineFactory): void => {
     const tools = config.tools.get()
     for (let i = 0; i < tools.length; i++) {
       const tool = tools[i]

@@ -134,7 +134,7 @@ export class SearchEngineRegistry extends Service {
   }
 
   /** Sets a callback invoked when a factory is registered via {@link register}. */
-  setOnSearchEngineRegistrationHandler(
+  setOnSEFRegistrationHandler(
     handler: (factory: SearchEngineFactory) => void,
   ): void {
     this.onRegistrationHandler = handler

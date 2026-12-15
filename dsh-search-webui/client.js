@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
       writeRefused: 'The change was refused. Reload the page and try again.',
       saving: 'Saving…',
       registerTool: 'Register/Unregister',
+      indexToggle: 'Build/Disable Index',
       expand: 'Expand',
       unsavedChanges: 'You have unsaved changes. Save or cancel before toggling registration.',
       diagnosticClosed: 'Dismissed',
@@ -67,6 +68,7 @@ window.__ModuleLoader__.load({
       writeRefused: '更改被拒绝。请刷新页面后重试。',
       saving: '保存中…',
       registerTool: '注册/取消注册',
+      indexToggle: '构建/禁用索引',
       expand: '展开',
       unsavedChanges: '您有未保存的更改。请先保存或取消，再切换注册状态。',
       diagnosticClosed: '已关闭',
@@ -81,6 +83,7 @@ window.__ModuleLoader__.load({
         tool_system_prompt_section_order: 3000,
         search_engine_id: '',
         path_to_corpus: '',
+        indexToggle: false,
       }
     }
 
@@ -231,6 +234,20 @@ window.__ModuleLoader__.load({
         form.mutate([{ op: 'set', path: ['tools', String(index), 'registrationToggle'], value: wanted }])
       }
 
+      function toggleIndex(index) {
+        const tool = tools[index]
+        if (!tool) return
+        const wanted = !tool.indexToggle
+
+        // If switching on, refuse while the edit card has unsaved changes.
+        if (wanted && editing === index && draft && hasUnsavedChanges(index)) {
+          setNotice(t('unsavedChanges'))
+          return
+        }
+
+        form.mutate([{ op: 'set', path: ['tools', String(index), 'indexToggle'], value: wanted }])
+      }
+
       function toggle(index) {
         setExpanded(prev => prev === index ? -1 : index)
         if (editing === index) setEditing(-1)
@@ -280,6 +297,31 @@ window.__ModuleLoader__.load({
                   h('span', {
                     style: {
                       position: 'absolute', top: '2px', left: tool.registrationToggle ? '20px' : '2px',
+                      width: '20px', height: '20px', borderRadius: '50%',
+                      background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+                    },
+                  }))),
+              h('div', {
+                key: 'indexToggle',
+                style: { display: 'flex', alignItems: 'center', gap: '6px', border: '1px solid currentColor', borderRadius: '4px', padding: '2px 6px' },
+              },
+                h('div', { style: { fontSize: '16px', opacity: 1 } }, t('indexToggle')),
+                h('button', {
+                  type: 'button',
+                  role: 'switch',
+                  'aria-checked': tool.indexToggle ? 'true' : 'false',
+                  disabled: disabled,
+                  onClick: () => toggleIndex(index),
+                  style: {
+                    width: '44px', height: '24px', borderRadius: '12px',
+                    background: tool.indexToggle ? 'var(--dsw-alias-color-success, #22c55e)' : 'currentColor',
+                    border: 'none', cursor: 'pointer', padding: 0, position: 'relative', display: 'inline-block',
+                    opacity: disabled ? 0.5 : 1,
+                  },
+                },
+                  h('span', {
+                    style: {
+                      position: 'absolute', top: '2px', left: tool.indexToggle ? '20px' : '2px',
                       width: '20px', height: '20px', borderRadius: '50%',
                       background: 'white', boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
                     },
@@ -367,6 +409,8 @@ window.__ModuleLoader__.load({
                   { op: 'set', path: ['tools', String(index)], value: Object.assign({}, value, {
                     registrationToggle: false,
                     registrationDiagnostic: '',
+                    indexToggle: false,
+                    indexDiagnostic: '',
                   }) },
                 ])
               },
