@@ -4,6 +4,20 @@ import { formatErrorChain, registerBundleLogExporter } from './logging.js'
 
 export { formatErrorChain, registerBundleLogExporter, BUNDLE_LOG_PREFIX } from './logging.js'
 
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    /**
+     * The set of registered search engines changed: one engine registered,
+     * was replaced, or its registration was disposed. Payload-free;
+     * consumers re-read `listSearchEngines()` for the new state. Fires
+     * after each committed registry mutation. Observer failures are
+     * contained and cannot veto the mutation.
+     * @mode emit
+     */
+    'search-engine/registry-changed'(): void
+  }
+}
+
 /** Cordis plugin identity. Matches the bundle row id `dsh-search-registry`. */
 export const name = 'dsh-search-registry';
 /** DSH services this plugin requires before it can mount. */
@@ -167,8 +181,6 @@ export const REGISTERED_CODE = 'REGISTERED'
 export const UNREGISTERED_CODE = 'UNREGISTERED'
 export const ALREADY_REGISTERED_CODE = 'ALREADY_REGISTERED'
 export const NOT_REGISTERED_CODE = 'NOT_REGISTERED'
-export const CONTEXT_NOT_BOUND_CODE = 'CONTEXT_NOT_BOUND'
-export const CONTEXT_ALREADY_BOUND_CODE = 'CONTEXT_ALREADY_BOUND'
 export const INVALID_SEARCHER_CODE = 'INVALID_SEARCHER'
 export const REGISTRATION_FAILED_CODE = 'REGISTRATION_FAILED'
 export const UNREGISTRATION_FAILED_CODE = 'UNREGISTRATION_FAILED'
@@ -212,40 +224,70 @@ export class SearchEngineNotFoundError extends HarnessError {
  */
 export class SearchEngineRegistry extends Service {
   private readonly searchEngines = new Map<string, SearchEngine>()
-  private onRegistrationHandler?: (searchEngine: SearchEngine) => void
 
   constructor(ctx: Context) {
     super(ctx, 'search-engine-registry')
   }
 
   /**
-   * Register a search engine; returns a disposer that unregisters it.
-   * Re-registering the same id replaces the previous engine; the previous
-   * engine's disposer then no longer removes anything. A throwing
-   * registration handler is logged and swallowed — a broken observer must
-   * not fail the provider's `apply()` after the engine is registered.
+   * Register a search engine. Registration is owned by the calling
+   * fiber's effect: disposing the returned disposer *or* unloading the
+   * provider fiber (whichever comes first) unregisters the engine; both
+   * paths emit `search-engine/registry-changed` after the mutation.
+   * Re-registering the same id replaces the previous engine; the
+   * previous registration's cleanup then no longer removes anything
+   * (identity-guarded), though it still emits the change event.
+   *
+   * Subscribers learn about changes via the event and re-read state with
+   * {@link listSearchEngines} — registration order therefore does not
+   * matter: a subscriber that arrives late sees current engines on its
+   * first list read.
+   *
+   * @returns the disposer that unregisters the engine.
    */
   register(searchEngine: SearchEngine): () => void {
-    this.searchEngines.set(searchEngine.search_engine_id, searchEngine)
-    try {
-      this.onRegistrationHandler?.(searchEngine)
-    } catch (err) {
-      this.ctx.logger.error(
-        `dsh-search-corpus: SearchEngine registration handler failed for "${searchEngine.search_engine_id}": ${formatErrorChain(err)}`,
-      )
-    }
-    return () => {
-      if (this.searchEngines.get(searchEngine.search_engine_id) === searchEngine) {
-        this.searchEngines.delete(searchEngine.search_engine_id)
+    const store = this.searchEngines
+    const emitChanged = (): void => { this.emitRegistryChanged() }
+    const dispose = this.ctx.effect(function* () {
+      store.set(searchEngine.search_engine_id, searchEngine)
+      emitChanged()
+      yield () => {
+        if (store.get(searchEngine.search_engine_id) === searchEngine) {
+          store.delete(searchEngine.search_engine_id)
+        }
+        emitChanged()
+      }
+    }, 'search-engine-registry.register()')
+    // ctx.effect's disposer returns Promise<void>; our disposer API is
+    // synchronous fire-and-forget — discard the (always-resolved) promise.
+    return () => void dispose()
+  }
+
+  /** List every currently registered search engine, in registration order. */
+  listSearchEngines(): readonly SearchEngine[] {
+    return [...this.searchEngines.values()]
+  }
+
+  /** Emit `search-engine/registry-changed`, containing each listener's failure so none vetoes the mutation. */
+  private emitRegistryChanged(): void {
+    for (const listener of this.ctx.events.dispatch('emit', ['search-engine/registry-changed'])) {
+      try {
+        const returned: unknown = listener()
+        void Promise.resolve(returned).catch((error: unknown) => { this.warnListenerFailure(error) })
+      } catch (error: unknown) {
+        this.warnListenerFailure(error)
       }
     }
   }
 
-  /** Sets a callback invoked when a search engine is registered via {@link register}. */
-  setOnSearchEngineRegistrationHandler(
-    handler: (searchEngine: SearchEngine) => void,
-  ): void {
-    this.onRegistrationHandler = handler
+  private warnListenerFailure(error: unknown): void {
+    try {
+      this.ctx.logger.error(
+        `dsh-search-corpus: "search-engine/registry-changed" listener failed: ${formatErrorChain(error)}`,
+      )
+    } catch {
+      // Logging must not break the caller either.
+    }
   }
 
   /** Look up a search engine by stable id. Returns the SearchEngine; instantiation

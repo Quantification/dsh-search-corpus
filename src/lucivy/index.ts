@@ -4,7 +4,7 @@ import { type Context } from '@deepseek-ai/cordis'
 import { assertCorpusDirectory, buildIndex, defaultIndexPath, indexExists, readIndexCreationTime, type BundleLogger } from './indexing.js'
 
 export const name = 'dsh-lucivy'
-export const inject = ['search-engine-registry', 'dsh-search-webui-ready']
+export const inject = ['search-engine-registry']
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

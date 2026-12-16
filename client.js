@@ -1,9 +1,10 @@
 /**
- * Browser half of @quantification/dsh-search-webui.
+ * Browser half of the bundle's tool-settings UI.
  *
  * Registers the tool-settings list into the bundle's card on the Plugins page
  * (`plugins.bundle.config`, keyed by the bundle's package name) and edits the
- * Host entry's volatile `tools` config through the shared configForms service.
+ * manager plugin's volatile `tools` config through the shared configForms
+ * service (settings namespace `dsh-search-manager`, the manager row id).
  */
 window.__ModuleLoader__.load({
   id: '@quantification/dsh-search-corpus',
@@ -12,7 +13,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const NS = 'dshSearchWebui'
-    const SETTINGS_NS = 'dsh-search-webui'
+    const SETTINGS_NS = 'dsh-search-manager'
     const BUNDLE_KEY = '@quantification/dsh-search-corpus'
     const FIELDS = [
       'tool_name',
@@ -251,7 +252,11 @@ window.__ModuleLoader__.load({
       // Also announce each *fresh* diagnostic as an app-wide toast, so a
       // failure lands even if the user already left this card. Fingerprints
       // dedupe re-renders and tools-array churn; cleared diagnostics are
-      // forgotten so an identical later failure toasts again.
+      // forgotten so an identical later failure toasts again. No dependency
+      // array on purpose: the tools array may be mutated in place by a
+      // volatile commit (same identity), so identity-based deps can miss
+      // the render where a fresh diagnostic appears — fingerprint dedupe
+      // makes running after every render safe.
       const seenDiagnostics = React.useRef(new Set())
       React.useEffect(() => {
         const seen = seenDiagnostics.current
@@ -267,7 +272,7 @@ window.__ModuleLoader__.load({
         for (const key of [...seen]) {
           if (!current.has(key)) seen.delete(key)
         }
-      }, [tools])
+      })
 
       const disabled = !state.writable || state.status !== 'ready' || busy
 

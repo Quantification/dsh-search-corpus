@@ -1,15 +1,16 @@
 /**
  * End-to-end test for `dsh-search-corpus` without LLM.
  *
- * Mirrors the real Cordis plugin chain (registry -> provider -> manager -> webui
- * toggle) and drives `search_corpus` through `tool.execute()` directly, as an
- * agent's call would be driven, bypassing the LLM.
+ * Mirrors the real Cordis plugin chain (registry -> manager (settings +
+ * reconcile) -> provider) and drives `search_corpus` through
+ * `tool.execute()` directly, as an agent's call would be driven, bypassing
+ * the LLM.
  *
  * For the Cordis-free unit test of `createSearchCorpusTool`, see
  * `test/search-corpus-unit.mjs`.
  *
  * Run from the bundle root after building:
- *   npm run build --workspaces --if-present   # compiles src/ -> lib/
+ *   npm run build   # compiles src/ -> lib/ (seam + bundle)
  *   npm test                                   # node test/search-corpus-e2e.mjs
  */
 
@@ -20,7 +21,6 @@ import { Context } from '@deepseek-ai/cordis'
 import { SearchEngineRegistry } from '../dsh-search/lib/index.js'
 import { apply as applySearchManager } from '../lib/manager/index.js'
 import { apply as applyLucivy } from '../lib/lucivy/index.js'
-import { apply as applyWebui } from '../lib/webui/index.js'
 import { LucivyCorpusSearcher } from '../lib/lucivy/lucivy-corpus-searcher.js'
 import { buildIndex } from '../lib/lucivy/indexing.js'
 
@@ -86,8 +86,9 @@ async function endToEndTest() {
   ctx['search-engine-registry'] = registry
 
   // dsh-search-manager plugin role: injects ['tools', 'systemPrompt', 'search-engine-registry'].
-  // Its apply() only binds the context and signals 'dsh-search-manager-ready';
-  // tool registration is delegated to register_tool() (webui-driven).
+  // Its apply() constructs the manager service owning the tool-settings
+  // config and runs the initial reconcile (no engines registered yet, so
+  // the toggled-on tool below stays unregistered until lucivy arrives).
   const registeredTools = new Map()
   const systemPrompt = {
     section: () => () => {}, // no-op disposer; the test never unregisters
@@ -104,10 +105,8 @@ async function endToEndTest() {
   managerCtx.systemPrompt = systemPrompt
   managerCtx['search-engine-registry'] = registry
 
-  applySearchManager(managerCtx) // binds pluginCtx (write-once)
-
-  // dsh-search-webui role: per-tool settings; the "register tool" toggle for
-  // search_corpus is on, wired to the 'lucivy' engine.
+  // Manager-owned settings: the "register tool" toggle for search_corpus
+  // is on, wired to the 'lucivy' engine.
   const toolSettings = [{
     tool_name: 'search_corpus',
     tool_description: 'Search the documentation corpus',
@@ -121,20 +120,16 @@ async function endToEndTest() {
     indexDiagnostic: 'absent',
   }]
 
-  // dsh-search-webui role: per-tool settings; the "register tool" toggle for
-  // search_corpus is on, wired to the 'lucivy' engine. Subscribes to factory
-  // registrations and signals 'dsh-search-webui-ready' so dsh-lucivy (gated on
-  // that service) cannot register its factory before the handler is set.
   const config = {
     tools: {
       get: () => toolSettings,
     },
   }
-  applyWebui(ctx, config)
+  applySearchManager(managerCtx, config)
 
-  // dsh-lucivy plugin role: register the 'lucivy' SearchEngine.
-  // The webui registration handler above fires synchronously and registers
-  // search_corpus via register_tool().
+  // dsh-lucivy plugin role: register the 'lucivy' SearchEngine. The
+  // registry-change event fires the manager's reconcile, which registers
+  // the toggled-on search_corpus tool (engine-late-arrival path).
   applyLucivy(ctx)
 
   const toolDef = registeredTools.get('search_corpus')

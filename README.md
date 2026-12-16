@@ -30,11 +30,11 @@ dsh plugin --profile web remove @quantification/dsh-search-corpus
 - **`@quantification/dsh-search-corpus`** (this package, repository root) —
   the installable bundle. Its `cordis.patch.yml` inserts the seam plugin
   plus its own subpath plugins:
-  - `./manager` — registers agent-facing corpus-search tools, delegating
-    each call to the configured `SearchEngine`;
-  - `./webui` — the Plugins-page settings card (host half here, browser
-    half in `client.js`): editable tool settings, per-tool registration
-    toggles, and index-build controls with persisted diagnostics;
+  - `./manager` — owns the editable tool settings (Plugins-page card,
+    browser half in `client.js`), per-tool registration toggles and
+    index-build controls with persisted diagnostics, and registers
+    agent-facing corpus-search tools delegating each call to the
+    configured `SearchEngine`;
   - `./lucivy` — the default search engine (Lucivy/BM25 over a local index),
     inserted into the `search-engines` group.
 

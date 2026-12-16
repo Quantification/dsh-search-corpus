@@ -33,6 +33,7 @@ const plugin = loadSpec.factory((name) => {
 })
 
 const registrations = []
+let servedNamespaces
 const fakeCtx = {
   effect(callback) {
     const cleanup = callback()
@@ -50,7 +51,8 @@ const fakeCtx = {
     },
   },
   configForms: {
-    whileServed(_namespaces, callback) {
+    whileServed(namespaces, callback) {
+      servedNamespaces = namespaces
       callback()
       return () => {}
     },
@@ -60,6 +62,10 @@ const fakeCtx = {
   },
 }
 plugin.apply(fakeCtx)
+
+// The card edits the manager plugin's settings namespace (config ownership
+// moved from the deleted webui host plugin to the manager service).
+assert.deepStrictEqual(servedNamespaces, ['dsh-search-manager'])
 
 const overlay = registrations.find((r) => r.opts.name === 'shell.overlay')
 assert.ok(overlay, 'a shell.overlay entry must be registered')

@@ -1,10 +1,9 @@
 /**
  * Settings for one agent-facing corpus-search tool, used by the bundle
- * manager's public `register_tool()` to compose and register a tool via
- * `ctx.tools.register()`.
+ * manager service to compose and register a tool via `ctx.tools.register()`.
  *
- * Populated from the bundle WebUI-managed settings (`Config.tools` entries)
- * and passed as a single options-object argument to `register_tool()`.
+ * Populated from the manager-owned settings (`Config.tools` entries,
+ * edited through the bundle card in the Web UI).
  * This is bundle-internal DTO state (toggles and diagnostics included);
  * it is deliberately not part of the `@quantification/dsh-search` seam
  * contract that search-engine providers implement.

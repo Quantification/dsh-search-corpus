@@ -24,17 +24,12 @@
       "types": "./lib/manager/index.d.ts",
       "default": "./lib/manager/index.js"
     },
-    "./webui": {
-      "types": "./lib/webui/index.d.ts",
-      "default": "./lib/webui/index.js"
-    },
     "./lucivy": {
       "types": "./lib/lucivy/index.d.ts",
       "default": "./lib/lucivy/index.js"
     },
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
-    "./webui/locale/*.json": "./locale/webui/*.json",
     "./lucivy/locale/*.json": "./locale/lucivy/*.json",
     "./package.json": "./package.json"
   },
@@ -43,6 +38,7 @@
     "client.js",
     "cordis.patch.yml",
     "locale/**/*.json",
+    "test/fixtures/lucivy-stub/*.md",
     "README.md"
   ],
   "engines": {

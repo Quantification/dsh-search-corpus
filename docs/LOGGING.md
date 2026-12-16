@@ -24,7 +24,7 @@ the root `AGENTS.md`.
 
   Fields: `ts` (UTC ISO-8601), `level` (`info`/`warn`/`error`, plus
   host-default `debug` if ever enabled), `name` (package logger:
-  `dsh-search-corpus.registry`, `.manager`, `.lucivy`, `.webui`),
+  `dsh-search-corpus.registry`, `.manager`, `.lucivy`),
   `msg` (message with the full cause chain rendered after `: `), and
   `code` when the logged error carries a machine-routable code.
 - **Content policy:** errors with codes and cause chains, plus key
@@ -41,7 +41,7 @@ the root `AGENTS.md`.
 |---|---|---|
 | `error` | manager | registration/unregistration failures (code + chain) |
 | `error` | manager (tool factory) | fatal search failures, logged once where wrapped |
-| `error` | webui host | index-build failures (tool, engine, corpus, code); failed diagnostic writes |
+| `error` | manager | index-build failures (tool, engine, corpus, code); failed diagnostic writes |
 | `warn` | lucivy | builds that skipped unreadable/binary files or unlistable directories (aggregate counts) |
 | `warn` | lucivy | corrupt index/sidecar detected → rebuild; incomplete index directory removed |
 | `warn` | lucivy search | results dropped due to index/sidecar skew (suggests a rebuild) |
@@ -69,7 +69,6 @@ search codes); provider codes live in `src/lucivy/errors.ts`.
 | `INDEX_BUILT` / `INDEX_BUILD_FAILED` | WebUI index-toggle outcome (`INDEX_BUILD_FAILED` is the fallback for uncoded causes) | See the chained cause / provider code |
 | `REGISTERED` / `UNREGISTERED` | Tool lifecycle success | — |
 | `ALREADY_REGISTERED` / `NOT_REGISTERED` | Benign no-op outcomes | — |
-| `CONTEXT_NOT_BOUND` / `CONTEXT_ALREADY_BOUND` | Manager context binding misuse | Plugin reload/reorder issue — check the log around startup |
 | `INVALID_SEARCHER` | Engine `create()` returned no usable searcher | Provider bug — report with log excerpt |
 | `REGISTRATION_FAILED` / `UNREGISTRATION_FAILED` | Fallback when the failure carries no code | Read the chained cause |
 
@@ -84,17 +83,20 @@ search codes); provider codes live in `src/lucivy/errors.ts`.
   (top-right, auto-dismisses, click to dismiss) so failures are
   visible even when you're on another panel. Identical repeats are
   deduped until dismissed.
-- **Toggle honesty:** a failed turn-on flips the toggle back off (the
-  switch never claims a registration or index that doesn't exist); a
-  failed turn-off leaves your "off" intent in place and explains why
-  via the diagnostic.
+- **Toggle honesty:** a failed turn-on against a present engine flips
+  the toggle back off (the switch never claims a registration or index
+  that doesn't exist); a missing engine is pending intent instead —
+  the toggle stays on, the diagnostic names the missing engine, and
+  the tool registers itself when the engine arrives. A failed
+  turn-off leaves your "off" intent in place and explains why via the
+  diagnostic.
 - **Dismissing** an inline alert clears its diagnostic (message +
   code); the same failure later will alert and toast again.
 
 ## Troubleshooting recipes
 
 - **Tool toggle does nothing / no alert:** grep the log for
-  `failed to write` under `dsh-search-corpus.webui` — the
+  `failed to write` under `dsh-search-corpus.manager` — the
   failure-reporting channel itself failed (e.g. settings write
   rejected); the chained cause says why.
 - **Tool registered but search returns nothing:** check the lucivy
@@ -108,9 +110,9 @@ search codes); provider codes live in `src/lucivy/errors.ts`.
   carries the code and full chain. Compare `code` against the table
   above.
 - **Startup looks wrong:** `info` lines should show engine reuse/build
-  then tool registration, in that order. `CONTEXT_ALREADY_BOUND` or
-  ordering errors there point at plugin mount order — see the
-  `*-ready` gating described in the root `AGENTS.md`.
+  and tool registration (apply order between engines and the manager
+  does not matter — registration reconciles whenever either side
+  arrives; see the root `AGENTS.md`).
 
 ## Sending a bug report
 

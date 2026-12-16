@@ -10,6 +10,9 @@ export const DEFAULT_TOOLS: ToolSetting[] = [
       'Use search_corpus to locate relevant sections in the configured text corpus. Hits carry `path`, `start_line`, `end_line`, a `snippet`, and optional `context` (enclosing section/symbol span); use the standard read tool with those line offsets to fetch the exact content when a range is needed.',
     tool_system_prompt_section_order: 3000,    
     search_engine_id: 'lucivy',
+    // Relative starter path: the manager resolves relative corpus paths
+    // against the bundle package root, and this stub corpus ships in the
+    // package — the starter tool works out of the box; edit to taste.
     path_to_corpus: 'test/fixtures/lucivy-stub',
     registrationToggle: false,
     registrationDiagnostic: '',
