@@ -241,10 +241,9 @@ async function main() {
     const ops = settingsCalls[0]
     const byPath = new Map(ops.map((op) => [op.path.join('/'), op.value]))
     assert.strictEqual(byPath.get('tools/0/registrationDiagnosticCode'), 'SEARCH_ENGINE_NOT_FOUND')
-    // Missing engine is pending intent, not a failed attempt: no toggle
-    // flip-back op is queued (a queued flip-back landing after a later
-    // successful registration would unregister the healthy tool).
-    assert.strictEqual(byPath.has('tools/0/registrationToggle'), false, 'missing engine must not flip the toggle back')
+    // A user turn-on against a missing engine is a genuine failed
+    // attempt: the toggle flips back off.
+    assert.strictEqual(byPath.get('tools/0/registrationToggle'), false, 'failed user turn-on must flip back')
 
     // A subsequent toggle-off commit re-enters as true->false. Level
     // reconcile sees "desired off, not registered" and must not write
@@ -272,6 +271,38 @@ async function main() {
     assert.strictEqual(indexOps.get('tools/0/indexToggle'), false, 'failed build must flip the toggle back')
     mgr.dispose()
     console.log('Manager deferred diagnostic write (nested-transaction regression): PASSED')
+  }
+
+  // --- Startup race regression: toggle already on, engine not yet
+  // registered. The initial pass must be silent-pending (no diagnostic,
+  // no flip-back); when the engine registers, the tool registers; a
+  // queued flip-back landing afterwards must NOT unregister it. ---
+  {
+    const settingsCalls = []
+    const fakeSettings = {
+      async mutate(_ns, ops) { settingsCalls.push(ops) },
+    }
+    const ctx3 = new Context()
+    const registry3 = new SearchEngineRegistry(ctx3)
+    ctx3.systemPrompt = { section: () => () => {} }
+    ctx3.tools = { register: () => () => {} }
+    ctx3.provide('settings', fakeSettings)
+    const toolsNow = [toolSetting({ tool_name: 't-race', search_engine_id: 'late-race', registrationToggle: true })]
+    const mgr3 = new SearchToolManager(ctx3, { tools: { get: () => toolsNow } })
+    mgr3.reconcile('initial')
+    // Engine arrives; registry-changed fires reconcile('engines').
+    registry3.register(fakeEngine({ searchers: [] }, 'late-race'))
+    assert.strictEqual(mgr3.isRegistered('t-race'), true, 'late engine must register the toggled tool')
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    assert.strictEqual(mgr3.isRegistered('t-race'), true, 'no queued flip-back may unregister the healthy tool')
+    // Only the success diagnostic is persisted — never a flip-back or a
+    // failure diagnostic from the startup-pending phase.
+    assert.strictEqual(settingsCalls.length, 1, 'only the success diagnostic must be persisted')
+    const raceOps = new Map(settingsCalls[0].map((op) => [op.path.join('/'), op.value]))
+    assert.strictEqual(raceOps.get('tools/0/registrationDiagnosticCode'), 'REGISTERED')
+    assert.strictEqual(raceOps.has('tools/0/registrationToggle'), false, 'no flip-back op may be queued')
+    mgr3.dispose()
+    console.log('Startup race (initial pending, late engine, no flip-back): PASSED')
   }
 
   console.log('All lifecycle tests passed.')

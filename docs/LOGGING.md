@@ -83,13 +83,14 @@ search codes); provider codes live in `src/lucivy/errors.ts`.
   (top-right, auto-dismisses, click to dismiss) so failures are
   visible even when you're on another panel. Identical repeats are
   deduped until dismissed.
-- **Toggle honesty:** a failed turn-on against a present engine flips
-  the toggle back off (the switch never claims a registration or index
-  that doesn't exist); a missing engine is pending intent instead —
-  the toggle stays on, the diagnostic names the missing engine, and
-  the tool registers itself when the engine arrives. A failed
-  turn-off leaves your "off" intent in place and explains why via the
-  diagnostic.
+- **Toggle honesty:** a failed turn-on flips the toggle back off (the
+  switch never claims a registration or index that doesn't exist),
+  including a user turn-on against a missing engine. One exception:
+  standing intent (toggle already on when the engine is absent — e.g.
+  at startup before providers register) is pending instead — no
+  attempt, no flip-back; the tool registers itself when the engine
+  arrives. A failed turn-off leaves your "off" intent in place and
+  explains why via the diagnostic.
 - **Dismissing** an inline alert clears its diagnostic (message +
   code); the same failure later will alert and toast again.
 

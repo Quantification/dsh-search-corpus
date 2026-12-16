@@ -98,12 +98,14 @@ function onToggleChange(
  * the current engine list; late engines are picked up on the next pass).
  *
  * Registration is transactional (see tool-registration.ts); revocation
- * always removes the entry. A failed turn-on against a *present* engine
- * flips the user's toggle back off and persists the diagnostic — the
- * flip-back commit then reconciles to "desired off, not registered", a
- * no-op that cannot overwrite the failure diagnostic. A *missing* engine
- * is pending intent instead (see reconcileOnce): no attempt, no flip-back;
- * the tool registers itself when the engine arrives.
+ * always removes the entry. A failed turn-on flips the user's toggle back
+ * off and persists the diagnostic — the flip-back commit then reconciles
+ * to "desired off, not registered", a no-op that cannot overwrite the
+ * failure diagnostic. A *missing* engine is pending intent for standing
+ * intent (toggle already on; startup pass, engine-driven passes): no
+ * attempt, no flip-back; the tool registers itself when the engine
+ * arrives. A user turn-on edge against a missing engine is the one
+ * exception — a genuine failed attempt with flip-back (see reconcileOnce).
  */
 export class SearchToolManager extends Service {
 	private readonly registrations = new Map<string, ToolRegistration>()
@@ -217,6 +219,14 @@ export class SearchToolManager extends Service {
 		const registry = this.hostCtx['search-engine-registry']
 		const engines = new Map(registry.listSearchEngines().map((e) => [e.search_engine_id, e]))
 		const desiredNames = new Set<string>()
+		// Tools whose registration toggle flipped false→true since the
+		// previous pass (compared by name, like registration itself).
+		// Only these are user turn-on *attempts* against a missing engine;
+		// a toggle already on at pass time is standing intent.
+		const prevToggleByName = new Map(this.previousTools.map((t) => [t.tool_name, t.registrationToggle]))
+		const turnOnEdges = new Set(
+			current.filter((t) => t && t.registrationToggle && prevToggleByName.get(t.tool_name) !== true).map((t) => t.tool_name),
+		)
 
 		current.forEach((setting, index) => {
 			if (!setting) return
@@ -244,16 +254,30 @@ export class SearchToolManager extends Service {
 			}
 
 			if (!engine) {
-				// Missing engine is pending intent, not a failed registration
-				// attempt: the toggle stays on and the tool registers itself
-				// when the engine arrives. (At startup the manager applies
-				// before providers register their engines, so an attempt here
-				// would fail spuriously — and its deferred flip-back could
-				// then land *after* a successful registration and unregister
-				// a healthy tool.) Flip-back applies to failures against a
-				// present engine, below. The diagnostic is persisted once
-				// (guarded) except on the initial pass, where a missing
-				// engine is expected composition order, not a failure.
+				// A user turn-on against a missing engine is a genuine
+				// failed attempt: attempt it (fails with
+				// SEARCH_ENGINE_NOT_FOUND), persist the diagnostic, and flip
+				// the toggle back off — the switch must not claim a
+				// registration that does not exist.
+				if (trigger === 'settings' && turnOnEdges.has(setting.tool_name)) {
+					const attemptKey = `${signature}|engine:missing`
+					if (this.failedAttempts.get(setting.tool_name) === attemptKey) return
+					this.failedAttempts.set(setting.tool_name, attemptKey)
+					const attempt = createRegistration(this.hostCtx, registry, resolved)
+					this.persistRegistrationOutcome(index, setting, attempt.outcome, true)
+					return
+				}
+				// Otherwise a missing engine is pending intent: standing
+				// intent (already on at pass time) or engines that simply
+				// haven't registered yet. The toggle stays on and the tool
+				// registers itself when the engine arrives. (At startup the
+				// manager applies before providers register their engines,
+				// so an attempt here would fail spuriously — and its
+				// deferred flip-back could then land *after* a successful
+				// registration and unregister a healthy tool.) The
+				// diagnostic is persisted once (guarded) except on the
+				// initial pass, where a missing engine is expected
+				// composition order, not a failure.
 				const attemptKey = `${signature}|engine:missing`
 				if (this.failedAttempts.get(setting.tool_name) === attemptKey) return
 				this.failedAttempts.set(setting.tool_name, attemptKey)
