@@ -55,7 +55,7 @@ noise). If a search fails fatally you get one `error` line with
 
 Route on `code`, never on message text. Constants live in
 `@quantification/dsh-search` (`OperationOutcome` codes, registry and
-search codes); provider codes live in `dsh-lucivy/src/errors.ts`.
+search codes); provider codes live in `src/lucivy/errors.ts`.
 
 | Code | Meaning | Typical remedy |
 |---|---|---|

@@ -41,8 +41,8 @@ Run from the repository root only:
 
 ```bash
 npm run build        # tsc -b tsconfig.json (root bundle project references the seam)
-npm test             # root suites: e2e + unit + lifecycle + client
-npm run test:lucivy  # lucivy contract suite (separate; not in the root chain yet)
+npm test             # root suites: e2e + unit + lifecycle + client + lucivy contract
+npm run test:lucivy  # lucivy contract suite only (also part of the root chain above)
 ```
 
 Each published unit compiles TypeScript from `src/` to `lib/` (bundle subpaths compile to `lib/manager`, `lib/webui`, `lib/lucivy`); `lib/` is a build artifact and is not committed. Do not run `npm install` from inside `dsh-search/`.

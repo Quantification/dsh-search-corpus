@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Lucivy",
-    "description": "Stub Lucivy-backed search engine for @quantification/dsh-search.",
-    "detail": "docs/DETAIL.md"
+    "description": "Lucivy-backed search engine (BM25 over a local index) for @quantification/dsh-search."
   }
 }

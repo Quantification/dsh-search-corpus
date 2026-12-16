@@ -265,19 +265,30 @@ await test('default result cap is <= 20 when opts.limit omitted', async () => {
   assert.ok(results.length <= 20, `default cap exceeded: ${results.length} hits`)
 })
 
-// ── Contract: custom limit respected ──
-await test('opts.limit caps hits; limit: 0 returns []; large limit returns all', async () => {
-  
+// ── Contract: custom limit respected; invalid limit throws ──
+await test('opts.limit caps hits; large limit returns all', async () => {
+
   const uncapped = await runSearch(corpusSearcher, 'keyless')
 
   const limited = await runSearch(corpusSearcher, 'keyless', { limit: 2 })
   assert.ok(limited.length <= 2, `limit=2 exceeded: ${limited.length} hits`)
 
-  const zero = await runSearch(corpusSearcher, 'keyless', { limit: 0 })
-  assert.deepStrictEqual(zero, [], 'limit=0 should return []')
-
   const large = await runSearch(corpusSearcher, 'keyless', { limit: 100000 })
   assert.deepStrictEqual(large, uncapped, 'large limit should return all hits')
+})
+
+await test('non-positive or non-finite limit throws INVALID_ARGS (never [])', async () => {
+  for (const limit of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    await assert.rejects(
+      () => runSearch(corpusSearcher, 'keyless', { limit }),
+      (err) => {
+        assert.strictEqual(err.name, 'ToolArgsError')
+        assert.strictEqual(err.code, 'INVALID_ARGS')
+        return true
+      },
+      `limit=${String(limit)} should throw ToolArgsError/INVALID_ARGS`,
+    )
+  }
 })
 
 // ── Contract: keyword queries actually search corpus content (no vacuous passes) ──

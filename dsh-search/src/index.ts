@@ -73,14 +73,22 @@ export function apply(ctx: Context): void {
  *  - Invalid queries (empty or whitespace-only after trimming) MUST throw
  *    `ToolArgsError` (INVALID_ARGS) from the engine. This is distinct from
  *    "no matches", which returns `[]`.
- *  - Default result cap: `limit = 20`. Ties SHOULD be broken deterministically
- *    (e.g. by `path`, then `start_line`) so repeated queries return stable order.
+ *  - Result cap: when `opts.limit` is omitted the engine MAY apply its own
+ *    default (recommended: 20). When `limit` is provided it MUST be a positive
+ *    finite number; a non-positive or non-finite limit is a caller bug and
+ *    MUST throw `ToolArgsError` (`INVALID_ARGS`) — an engine MUST NOT return
+ *    `[]` for an invalid limit, because empty results mean "searched, no
+ *    matches". Ties SHOULD be broken deterministically (e.g. by `path`, then
+ *    `start_line`) so repeated queries return stable order.
  *
- * Conformance fixtures F1–F12 (line coordinates under YAML frontmatter, CRLF,
- * missing trailing newline, fenced code blocks, heading-less files,
- * chunked-heading-boundary spans, same-file multi-section matches,
- * context-span dedupe, empty result, `read` round-trip, stale index after
- * corpus edits) are the load-bearing gate for `start_line`/`end_line` semantics.
+ * Elaborate conformance fixtures F1–F12 (line coordinates under YAML
+ * frontmatter, CRLF, missing trailing newline, fenced code blocks,
+ * heading-less files, chunked-heading-boundary spans, same-file
+ * multi-section matches, context-span dedupe, empty result, `read`
+ * round-trip, stale index after corpus edits) are a future aspiration,
+ * not a conformance gate: an engine does not need them to satisfy this
+ * contract. The current conformance gate is the bundle's test suites
+ * (root e2e/unit/lifecycle/client suites plus the lucivy contract suite).
  */
 
 /**
@@ -319,7 +327,10 @@ export abstract class CorpusSearcher {
    *
    * @param input   the agent-supplied query; non-empty after trim.
    * @param opts.limit  optional result cap; the CorpusSearcher MAY apply its own
-   *                    default (recommended: 20).
+   *                    default (recommended: 20) when omitted. A provided limit
+   *                    MUST be a positive finite number; otherwise the search
+   *                    MUST throw `ToolArgsError` (`INVALID_ARGS`) rather than
+   *                    return `[]`.
    * @param opts.signal required, readonly, caller-owned AbortSignal. The CorpusSearcher
    *                    must observe cancellation (never synthesize a fallback)
    *                    and must let any AbortError propagate unchanged so the
