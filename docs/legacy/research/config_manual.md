@@ -393,7 +393,7 @@ export function apply(ctx: Context): void {
 }
 ```
 
-`LucivyCorpusSearcher extends CorpusSearcher` is the per-corpus searcher instance created by `LucivySearchEngine.create(path_to_corpus)`; it owns the lucivy index, ranking, snippets, headings, and raw-line coordinates.
+`LucivyCorpusSearcher implements CorpusSearcher` is the per-corpus searcher instance created by `LucivySearchEngine.create(path_to_corpus)`; it owns the lucivy index, ranking, snippets, headings, and raw-line coordinates.
 
 `reflect.provide` throws if the name is already provided in the same scope (`service "X" has been registered at ...`). This means two bundles cannot both provide `search-engine-registry` inside the same isolation scope without conflict — a form of singleton enforcement per scope.
 

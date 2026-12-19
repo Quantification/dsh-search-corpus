@@ -1,6 +1,6 @@
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { CorpusSearcher, SEARCH_FAILED_CODE, formatErrorChain, type SearchHit } from '@quantification/dsh-search'
+import { SEARCH_FAILED_CODE, formatErrorChain, type CorpusSearcher, type SearchHit } from '@quantification/dsh-search'
 
 /**
  * Error raised by the adapter when the search engine fails fatally.

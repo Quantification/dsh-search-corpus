@@ -18,7 +18,7 @@ A `ToolDefinition` returned by `defineTool` exposes `execute(args, exec)`. The t
 ```ts
 import { createSearchCorpusTool } from '../dsh-search-manager/lib/toolDefinitionFactory.js'
 
-class MockCorpusSearcher extends CorpusSearcher {
+class MockCorpusSearcher implements CorpusSearcher {
   path_to_corpus = '/mock/corpus'
 
   async search(input) {

@@ -23,7 +23,7 @@ import { LucivyError } from './errors.js'
  * enclosing heading section as `context`, and returns hits in descending
  * relevance order (overlap suppression + top hit per section).
  */
-export class LucivyCorpusSearcher extends CorpusSearcher {
+export class LucivyCorpusSearcher implements CorpusSearcher {
   /** Path to the corpus root this CorpusSearcher searches. */
   public readonly path_to_corpus: string
 
@@ -33,7 +33,6 @@ export class LucivyCorpusSearcher extends CorpusSearcher {
   private readonly logger?: BundleLogger
 
   constructor(path_to_corpus: string, opts?: { indexPath?: string; logger?: BundleLogger }) {
-    super()
     this.path_to_corpus = path_to_corpus
     this.logger = opts?.logger
     const { index, sidecar } = openOrBuildIndex(path_to_corpus, opts?.indexPath, opts?.logger)

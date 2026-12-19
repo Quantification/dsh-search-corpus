@@ -12,19 +12,19 @@
  */
 
 import assert from 'node:assert/strict'
-import { CorpusSearcher } from '../dsh-search/lib/index.js'
 import { createSearchCorpusTool } from '../lib/manager/toolDefinitionFactory.js'
 import { ToolArgsError } from '@deepseek-ai/dsh-tools'
 
 // ===========================================================================
 // Mock CorpusSearcher with a pluggable search implementation
 // ===========================================================================
+// Structural match to the CorpusSearcher interface (the seam exports a type,
+// not a runtime class), so no `extends` here.
 
-class MockCorpusSearcher extends CorpusSearcher {
+class MockCorpusSearcher {
   path_to_corpus = '/mock/corpus'
 
   constructor(searchImpl) {
-    super()
     this.searchImpl = searchImpl
   }
 

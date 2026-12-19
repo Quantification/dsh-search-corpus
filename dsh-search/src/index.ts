@@ -40,84 +40,15 @@ export function apply(ctx: Context): void {
 }
 
 /**
- * `@quantification/dsh-search` — the search contract.
- *
- * This is the interface between a search-engine provider (which implements it)
- * and its consumers (which call it). Providers import this package; it imports
- * nothing from any provider or engine.
- *
- * ## Normative contract
- *
- * The engine plugin's implementation of {@link CorpusSearcher.search} MUST satisfy:
- *  - Hits MUST be returned in descending relevance order; array order is the
- *    relevance signal — no score is exposed.
- *  - Exact-duplicate and overlapping hits within one file MUST be suppressed
- *    (only the highest-ranked retained). Any further dedupe or capping
- *    policy (e.g. one hit per context) is the engine's own trade-off.
- *  - `start_line`/`end_line` MUST be 1-based, inclusive, raw-file lines in the
- *    same coordinate space as the harness `read` tool. Internal transformations
- *    (frontmatter removal, reflow, whitespace normalization, synthetic context)
- *    MUST NOT shift these numbers; an explicit offset→line map MUST exist and
- *    chunk spans MUST be mapped back to raw coordinates.
- *  - `end_line >= start_line` and `end_line` MUST NOT exceed the number of
- *    lines in the raw file.
- *  - `path` MUST be directly usable as `file_path` for the harness `read` tool
- *    and MUST resolve under a configured corpus root.
- *  - `snippet` MUST be a contiguous substring of `raw[start_line..end_line]`,
- *    or a sequence of such substrings separated by an ellipsis (`…` or `...`),
- *    with no synthesized summary or paraphrase.
- *  - `context`, when present, MUST describe the region enclosing `start_line`
- *    in raw coordinates: a `kind` (`section` = heading-delimited region in
- *    markup/text; `symbol` = named code declaration such as a function,
- *    method, class or namespace; `block` = a delimited block without a
- *    name; `file` = the whole file), a `label` (heading text, or qualified
- *    symbol name such as `ClassName.methodName`), and a full extent
- *    `[start_line..end_line]` within the raw file. Extent derivation is
- *    best-effort per engine and document kind, but coordinates MUST be
- *    valid raw lines; an engine MUST omit `context` rather than guess
- *    when no enclosing region can be determined. For Markdown, `section`
- *    is the nearest heading (ATX `#`…`######` or setext `===`/`---`,
- *    excluding fenced code blocks and YAML frontmatter) and wins over
- *    fenced code blocks within the section.
- *  - No matches => return `[]`, not an error. Fatal failure => throw a coded
- *    `HarnessError`. The consumer (dsh-search-manager) lets already-coded
- *    errors, `ToolArgsError`s, and abort reasons pass through unchanged, and
- *    wraps any other failure in its own coded error with the original as
- *    `cause`; the tool pipeline then records name/code on the tool result.
- *  - Invalid queries (empty or whitespace-only after trimming) MUST throw
- *    `ToolArgsError` (INVALID_ARGS) from the engine. This is distinct from
- *    "no matches", which returns `[]`.
- *  - Result cap: when `opts.limit` is omitted the engine MAY apply its own
- *    default (recommended: 20). When `limit` is provided it MUST be a positive
- *    finite number; a non-positive or non-finite limit is a caller bug and
- *    MUST throw `ToolArgsError` (`INVALID_ARGS`) — an engine MUST NOT return
- *    `[]` for an invalid limit, because empty results mean "searched, no
- *    matches". Ties SHOULD be broken deterministically (e.g. by `path`, then
- *    `start_line`) so repeated queries return stable order.
- *
- * Elaborate conformance fixtures F1–F12 (line coordinates under YAML
- * frontmatter, CRLF, missing trailing newline, fenced code blocks,
- * heading-less files, chunked-heading-boundary spans, same-file
- * multi-section matches, context-span dedupe, empty result, `read`
- * round-trip, stale index after corpus edits) are a future aspiration,
- * not a conformance gate: an engine does not need them to satisfy this
- * contract. The current conformance gate is the bundle's test suites
- * (root e2e/unit/lifecycle/client suites plus the lucivy contract suite).
- */
-
-/**
  * Note: the bundle-internal `ToolSetting` DTO (settings toggles and
  * diagnostics) deliberately does not live in this seam package; it is
  * owned by the bundle package that hosts the manager and WebUI plugins.
  */
 
 /**
- *  Abstracts away search engine implementation and adapts its API to the one used in this bundle. Owns indexing machinery.
- *  
+ *  Abstracts away search engine implementation and adapts its API to the one used in this bundle. Owns indexing machinery. 
  * Creates a {@link CorpusSearcher} instance bound to a Cordis context and to a specific texts corpus directory (uses index behind the scene).
- *
- * Consumers can discover and
- * instantiate search engines without depending on their concrete classes.
+ * Consumers can discover and instantiate search engines without depending on their concrete classes.
  */
 export interface SearchEngine {
   /** Stable identifier of this search engine in SearchEngineRegistry. */
@@ -360,9 +291,9 @@ export type SearchResult = SearchHit[];
  * schema, system prompt, error mapping.
  */
 
-export abstract class CorpusSearcher {
+export interface CorpusSearcher {
   /** Path to the corpus root this CorpusSearcher searches. */
-  abstract readonly path_to_corpus: string
+  readonly path_to_corpus: string
 
   /**
    * Execute a search against the configured corpus.
@@ -382,7 +313,7 @@ export abstract class CorpusSearcher {
    * @returns hits in descending relevance order, with overlapping hits
    *          suppressed, or `[]` when there are no matches.
    */
-  abstract search(
+  search(
     input: SearchRequest,
     opts: { limit?: number; signal: AbortSignal },
   ): Promise<SearchResult>;

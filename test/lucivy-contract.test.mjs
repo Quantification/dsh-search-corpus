@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CorpusSearcher } from '@quantification/dsh-search'
 import { LucivyCorpusSearcher } from '../lib/lucivy/lucivy-corpus-searcher.js'
 
 /** Directory containing testing.md — passed to LucivyCorpusSearcher constructor. */
@@ -136,11 +135,11 @@ console.log(
   `\nSearch contract compliance tests for LucivyCorpusSearcher\nCorpus: ${TESTING_PATH} (${totalLines} raw lines)\n`
 )
 
-// ── Contract: CorpusSearcher is abstract (cannot be directly instantiated) ──
-await test('CorpusSearcher abstract class cannot be directly instantiated', () => {
-  // TypeScript `abstract` is compile-time; at runtime we verify the abstract
-  // method is not implemented on the base prototype.
-  assert.strictEqual(typeof CorpusSearcher.prototype.search, 'undefined')
+// ── Contract: CorpusSearcher is an interface (erased at runtime) ──
+// The concrete LucivyCorpusSearcher must implement the search contract at runtime.
+await test('LucivyCorpusSearcher implements CorpusSearcher contract (search + path_to_corpus)', () => {
+  assert.strictEqual(typeof corpusSearcher.search, 'function')
+  assert.strictEqual(typeof corpusSearcher.path_to_corpus, 'string')
 })
 
 // ── Contract: path_to_corpus is set to the corpus root ──
