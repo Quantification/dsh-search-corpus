@@ -1,10 +1,33 @@
-# @quantification/dsh-search-corpus
+# Agent-facing full-text/keyword search over local text corpus
 
-Full-text search over a local text corpus for DeepSeek Harness agents,
-packaged as a DSH bundle with pluggable search engines. Different corpora
-can use different engines — each with its own speed / compute / disk /
-precision trade-off — exposed to the model as ordinary `search_corpus`-style
-tools.
+Fully customizable Deepseek Harness plugins bundle with pluggable search engines.
+
+## Features
+
+- Multiple search tools over different text corpora, each exposed to agents as a `search_corpus`-style tool.
+- Keywords-search only; for progressive information retrieval we rely on the DSH built-in `read` tool, so they must be in a readable format (e.g. `*.md`, `*.txt`, `*.html`, source code).
+- Customizable tool name, description, and system-prompt section per tool.
+- Pluggable search engines — add a compatible engine plugin to swap the provider.
+
+## Settings
+
+Overview of the plugin settings page:
+
+![Plugin settings page](docs/images/Plugin_settings_page_1.png)
+
+Expanded tool settings card view, inline alert, and red toast alert when building a search index for an invalid corpus path:
+
+![Tool settings card with alerts](docs/images/Plugin_settings_page_2.png)
+
+### Configure
+
+Open **Plugins** in the Web UI, click the **Search corpus** bundle card, and
+use the **Search tools** section: add a tool setting (name, description,
+system-prompt section, engine id, corpus path), then flip its
+**Register/Unregister** toggle. A tool becomes available to agents as soon as
+registration succeeds; the card shows the outcome diagnostic either way.
+Use **Build/Disable Index** to create the search index for a tool's corpus
+before first use (building also happens automatically on first registration).
 
 ## Install
 
@@ -42,15 +65,6 @@ External engine bundles peer-depend on `@quantification/dsh-search` and
 insert their plugin row into the same `search-engines` group — no changes to
 this bundle are needed to add an engine.
 
-## Configure
-
-Open **Plugins** in the Web UI, find the **Search corpus** bundle card, and
-use the **Search tools** section: add a tool setting (name, description,
-system-prompt section, engine id, corpus path), then flip its
-**Register/Unregister** toggle. A tool becomes available to agents as soon as
-registration succeeds; the card shows the outcome diagnostic either way.
-Use **Build/Disable Index** to create the search index for a tool's corpus
-before first use (building also happens automatically on first registration).
 
 ## Develop
 
