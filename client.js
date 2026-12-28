@@ -46,8 +46,9 @@ window.__ModuleLoader__.load({
       registerTool: 'Register/Unregister',
       indexToggle: 'Build/Disable Index',
       expand: 'Expand',
+      collapse: 'Collapse',
       unsavedChanges: 'You have unsaved changes. Save or cancel before toggling registration.',
-      diagnosticClosed: 'Dismissed',
+      diagnosticClosed: 'Dismiss',
     }
     const zh = {
       title: '搜索工具',
@@ -71,6 +72,7 @@ window.__ModuleLoader__.load({
       registerTool: '注册/取消注册',
       indexToggle: '构建/禁用索引',
       expand: '展开',
+      collapse: '折叠',
       unsavedChanges: '您有未保存的更改。请先保存或取消，再切换注册状态。',
       diagnosticClosed: '已关闭',
     }
@@ -483,7 +485,7 @@ window.__ModuleLoader__.load({
                 disabled: disabled,
                 onClick: () => toggle(index),
                 style: { marginLeft: 'auto' },
-              }, t('expand'))),
+              }, isOpen ? t('collapse') : t('expand'))),
           ]
           if (isOpen && !isEditing) {
             children.push(h('div', { key: 'detail', style: { padding: '8px 4px 0 4px' } },
@@ -536,6 +538,9 @@ window.__ModuleLoader__.load({
           style: {
             border: '1px solid currentColor', borderRadius: '6px', padding: '8px',
             marginBottom: '8px', backgroundColor: 'rgba(0,0,0,0.05)',
+            color: d.severity === 'failure'
+              ? 'var(--dsw-alias-color-danger, #b91c1c)'
+              : 'inherit',
           },
         },
           h('p', { style: { margin: 0, marginBottom: '6px' } },
