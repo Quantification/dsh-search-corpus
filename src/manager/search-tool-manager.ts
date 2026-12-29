@@ -1,7 +1,8 @@
 import { Service } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { existsSync, readFileSync } from 'node:fs'
 import {
 	INDEX_BUILD_FAILED_CODE,
 	INDEX_BUILT_CODE,
@@ -35,13 +36,34 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /**
- * Bundle package root, derived from this module's own URL
- * (`lib/manager/` or `src/manager/` → two levels up). Relative corpus
- * paths in tool settings resolve against it — never against the host
+ * Bundle package root, derived from this module's own URL.
+ * Walks up from the compiled module location until it finds this
+ * bundle's package.json, so relative corpus paths resolve against the
+ * bundle root regardless of directory depth — never against the host
  * process's working directory, which is unrelated to where the bundle
- * is installed and made the starter default fail with ENOENT.
+ * is installed.
  */
-const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url))
+function findPackageRoot(start: string): string {
+  let dir = dirname(fileURLToPath(start))
+  for (;;) {
+    const candidate = join(dir, 'package.json')
+    if (existsSync(candidate)) {
+      try {
+        if (JSON.parse(readFileSync(candidate, 'utf-8')).name === '@quantification/dsh-search-corpus') {
+          return dir
+        }
+      } catch {
+        // Keep walking past malformed package.json files.
+      }
+    }
+    const parent = dirname(dir)
+    if (parent === dir) break // filesystem root
+    dir = parent
+  }
+  throw new Error(`Could not locate package root for ${start}`)
+}
+
+const PACKAGE_ROOT = findPackageRoot(import.meta.url)
 
 /** What triggered a reconcile pass. `initial` runs at apply time, typically before provider plugins have registered — a missing engine then is expected composition order, not a user-facing failure. */
 export type ReconcileTrigger = 'initial' | 'settings' | 'engines'

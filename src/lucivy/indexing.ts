@@ -7,6 +7,7 @@ import { formatErrorChain } from '@quantification/dsh-search'
 import {
   LucivyError,
   SEARCH_CORPUS_NOT_FOUND_CODE,
+  SEARCH_INDEX_BUSY_CODE,
   SEARCH_INDEX_BUILD_FAILED_CODE,
   SEARCH_INDEX_CORRUPT_CODE,
 } from './errors.js'
@@ -440,7 +441,7 @@ export function openOrBuildIndex(corpusRoot: string, indexPath?: string, logger?
       if (/lockfile|lockbusy|locked/i.test(formatErrorChain(error))) {
         throw new LucivyError(
           `search index at "${resolvedIndexPath}" is busy (locked by another live handle or process): ${formatErrorChain(error)}`,
-          SEARCH_INDEX_CORRUPT_CODE,
+          SEARCH_INDEX_BUSY_CODE,
           { cause: error },
         )
       }
