@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { LucivyCorpusSearcher } from '../lib/lucivy/lucivy-corpus-searcher.js'
+import { LucivyCorpusSearcher } from '../lib/lucivy-corpus-searcher.js'
 
 /** Directory containing testing.md — passed to LucivyCorpusSearcher constructor. */
 const STUB_DIR = new URL('./fixtures/lucivy-stub', import.meta.url).pathname

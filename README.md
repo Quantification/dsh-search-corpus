@@ -31,19 +31,44 @@ before first use (building also happens automatically on first registration).
 
 ## Install
 
-From the repository root:
+From the repository root, install the bundle:
 
 ```bash
 dsh plugin --profile web add .
 ```
 
-That single bundle installs everything below. Remove it with:
+The bundle installs the seam and the manager. The Lucivy engine ships as a
+separate package and must be installed after the bundle:
 
 ```bash
-dsh plugin --profile web remove @quantification/dsh-search-corpus
+dsh plugin --profile web add @quantification/dsh-lucivy
 ```
 
-## Architecture (two published units)
+Remove the bundle with:
+
+```bash
+dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
+```
+
+Remove Lucivy with:
+
+```bash
+dsh plugin --profile web remove @quantification/dsh-lucivy
+```
+
+## Settings
+
+The bundle's manager card (`dsh-search-manager`) owns the editable per-tool
+settings (name, engine id, corpus path, registration and index toggles).
+
+The Lucivy package registers its own settings namespace `dsh-lucivy` with a
+single editable field, exposed through a **Lucivy index settings** card on the
+Plugins page:
+
+- **`indexes_dir`** (string, default `~/.cache/lucivy-adapter`) — base directory
+  where Lucivy corpus indexes are stored. Edits apply without a reload.
+
+## Architecture (three published units)
 
 - **`@quantification/dsh-search`** (in [`dsh-search/`](dsh-search/)) — the
   seam: search contract types, the abstract `CorpusSearcher`, the
@@ -52,14 +77,17 @@ dsh plugin --profile web remove @quantification/dsh-search-corpus
   consumers look engines up through.
 - **`@quantification/dsh-search-corpus`** (this package, repository root) —
   the installable bundle. Its `cordis.patch.yml` inserts the seam plugin
-  plus its own subpath plugins:
+  plus its own subpath plugin:
   - `./manager` — owns the editable tool settings (Plugins-page card,
     browser half in `client.js`), per-tool registration toggles and
     index-build controls with persisted diagnostics, and registers
     agent-facing corpus-search tools delegating each call to the
-    configured `SearchEngine`;
-  - `./lucivy` — the default search engine (Lucivy/BM25 over a local index),
-    inserted into the `search-engines` group.
+    configured `SearchEngine`.
+- **`@quantification/dsh-lucivy`** (in [`dsh-lucivy/`](dsh-lucivy/)) — the
+  default search engine provider (Lucivy/BM25 over a local index). A standalone
+  package whose `cordis.patch.yml` inserts its `dsh-lucivy` row into the
+  `search-engines` group, and whose browser half serves a settings card on the
+  `dsh-lucivy` namespace (`indexes_dir`).
 
 External engine bundles peer-depend on `@quantification/dsh-search` and
 insert their plugin row into the same `search-engines` group — no changes to

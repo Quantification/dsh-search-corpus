@@ -12,6 +12,4 @@
         - id: search-engines
           name: cordis:group
           group: true
-          config:
-            - id: dsh-lucivy
-              name: "@quantification/dsh-search-corpus/lucivy"
+          config: []

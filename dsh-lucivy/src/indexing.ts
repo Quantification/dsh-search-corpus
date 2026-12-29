@@ -12,71 +12,53 @@ import {
   SEARCH_INDEX_CORRUPT_CODE,
 } from './errors.js'
 
-/** Minimal logger shape used here; satisfied by Cordis `Logger` instances. */
 export interface BundleLogger {
   info: (message: string) => void
   warn: (message: string) => void
   error: (message: string) => void
 }
 
-/** Counts describing one index build, for logging and diagnostics. */
 export interface IndexBuildStats {
-  /** Files found by walking the corpus. */
   filesFound: number
-  /** Files actually indexed. */
   indexed: number
-  /** Files skipped because reading them failed. */
   skippedUnreadable: number
-  /** Files skipped by the binary (NUL byte) heuristic. */
   skippedBinary: number
-  /** Subdirectories skipped because listing them failed. */
   skippedDirs: number
 }
 
-/** One heading-delimited section of a file, in raw-file coordinates. */
 export interface SectionRecord {
   label: string
-  level: number                // ATX 1-6; setext === → 1, --- → 2
-  start_line: number           // 1-based heading line
-  end_line: number             // last line before the next heading of same-or-higher level (or EOF)
+  level: number
+  start_line: number
+  end_line: number
 }
 
 export interface FileRecord {
-  path: string                 // absolute path, read-tool usable
-  rawLines: string[]           // line N === rawLines[N-1]
-  lineStartBytes: number[]     // byte start of each line (1-based line i → [i-1])
-  sections: SectionRecord[]    // heading-delimited sections, in file order
-  sectionIndexForLine: number[] // per raw line (0-based index i), index into sections, or -1
+  path: string
+  rawLines: string[]
+  lineStartBytes: number[]
+  sections: SectionRecord[]
+  sectionIndexForLine: number[]
 }
 
 export interface Sidecar {
-  docs: Array<{ path: string }>  // docId → path
-  files: Record<string, FileRecord>  // abs path → record
+  docs: Array<{ path: string }>
+  files: Record<string, FileRecord>
 }
 
-/** Default cache dir outside the corpus, keyed by SHA-256 of the absolute corpus path. */
-export function defaultIndexPath(corpusRoot: string): string {
+export const DEFAULT_INDEXES_DIR = join(homedir(), '.cache', 'lucivy-adapter')
+
+export function defaultIndexPath(corpusRoot: string, indexesDir: string = DEFAULT_INDEXES_DIR): string {
   const absPath = resolve(corpusRoot)
   const hash = createHash('sha256').update(absPath).digest('hex').slice(0, 16)
-  return join(homedir(), '.cache', 'lucivy-adapter', hash)
+  return join(indexesDir, hash)
 }
 
-/** Result of probing an index directory without opening it. */
 export type IndexProbe =
   | { status: 'present' }
   | { status: 'missing' }
   | { status: 'unreadable'; error: unknown }
 
-/**
- * Probe an index directory: 'present' when the lucivy root file
- * (_shard_config.json), the adapter sidecar, and the meta file are all
- * readable (meta.json lives inside shard directories, so we check
- * _shard_config.json at the root instead); 'missing' when any is absent
- * (ENOENT — the normal first-run case); 'unreadable' for every other
- * failure (permissions, is-a-directory, …), carrying the underlying error.
- * Callers must not treat 'unreadable' as 'missing': rebuilding over a
- * permission problem only hides it behind a second, confusing failure.
- */
 export function probeIndex(indexPath: string): IndexProbe {
   try {
     readFileSync(join(indexPath, '_shard_config.json'), 'utf-8')
@@ -89,41 +71,29 @@ export function probeIndex(indexPath: string): IndexProbe {
   }
 }
 
-/** True when {@link probeIndex} reports a present, readable index. */
 export function indexExists(indexPath: string): boolean {
   return probeIndex(indexPath).status === 'present'
 }
 
-/**
- * Assert `corpusRoot` exists and is a directory.
- * @throws {LucivyError} `SEARCH_CORPUS_NOT_FOUND` with the `stat` failure as cause.
- */
 export function assertCorpusDirectory(corpusRoot: string): void {
   let stat
   try {
     stat = statSync(corpusRoot)
   } catch (error) {
     throw new LucivyError(
-      `corpus path "${corpusRoot}" is not accessible: ${formatErrorChain(error)}`,
+      `corpus path \"${corpusRoot}\" is not accessible: ${formatErrorChain(error)}`,
       SEARCH_CORPUS_NOT_FOUND_CODE,
       { cause: error },
     )
   }
   if (!stat.isDirectory()) {
     throw new LucivyError(
-      `corpus path "${corpusRoot}" is not a directory`,
+      `corpus path \"${corpusRoot}\" is not a directory`,
       SEARCH_CORPUS_NOT_FOUND_CODE,
     )
   }
 }
 
-/**
- * Recursively walk corpusRoot for regular files, sorted by absolute path
- * (deterministic). A failure to list the root itself throws (the caller
- * has already asserted the root is a directory, so this means it vanished
- * or became unreadable mid-build — never silently index an empty corpus);
- * failures to list subdirectories are counted in `skippedDirs`.
- */
 export function walkCorpus(corpusRoot: string): { files: string[]; skippedDirs: number } {
   const results: string[] = []
   let skippedDirs = 0
@@ -135,7 +105,7 @@ export function walkCorpus(corpusRoot: string): { files: string[]; skippedDirs: 
     } catch (error) {
       if (isRoot) {
         throw new LucivyError(
-          `corpus path "${corpusRoot}" cannot be listed: ${formatErrorChain(error)}`,
+          `corpus path \"${corpusRoot}\" cannot be listed: ${formatErrorChain(error)}`,
           SEARCH_CORPUS_NOT_FOUND_CODE,
           { cause: error },
         )
@@ -157,12 +127,7 @@ export function walkCorpus(corpusRoot: string): { files: string[]; skippedDirs: 
   return { files: results.sort(), skippedDirs }
 }
 
-/**
- * Scan raw lines once and build heading sections with full extents.
- * A section runs from its heading line until the line before the next
- * heading of the same or higher level (or EOF). Also returns, per raw
- * line, the index of its nearest enclosing section, or -1.
- */
+
 function computeSections(rawLines: string[]): { sections: SectionRecord[]; sectionIndexForLine: number[] } {
   const headings: Array<{ line: number; text: string; level: number }> = []
   let inCodeBlock = false
@@ -171,7 +136,6 @@ function computeSections(rawLines: string[]): { sections: SectionRecord[]; secti
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i]
 
-    // YAML frontmatter: line 0 exactly "---" opens; next "---" closes.
     if (i === 0 && line === '---') {
       inFrontmatter = true
       continue
@@ -181,22 +145,18 @@ function computeSections(rawLines: string[]): { sections: SectionRecord[]; secti
       continue
     }
 
-    // Fenced code blocks: ``` toggles in/out.
     if (line.startsWith('```')) {
       inCodeBlock = !inCodeBlock
       continue
     }
     if (inCodeBlock) continue
 
-    // ATX heading: ^#{1,6}\s(.*)$
     const atxMatch = line.match(/^(#{1,6})\s(.*)$/)
     if (atxMatch) {
       headings.push({ line: i, text: atxMatch[2], level: atxMatch[1].length })
       continue
     }
 
-    // Setext underline: a line of only "===" or "---" whose previous line is
-    // non-empty text and not already an ATX heading → previous line is the heading.
     if (line === '===' || line === '---') {
       if (i > 0) {
         const prevLine = rawLines[i - 1]
@@ -209,8 +169,6 @@ function computeSections(rawLines: string[]): { sections: SectionRecord[]; secti
     }
   }
 
-  // Section extents: end at the line before the next heading of
-  // same-or-higher level; the last section runs to EOF.
   const sections: SectionRecord[] = headings.map((h, j) => {
     let endIdx = rawLines.length
     for (let k = j + 1; k < headings.length; k++) {
@@ -219,7 +177,6 @@ function computeSections(rawLines: string[]): { sections: SectionRecord[]; secti
     return { label: h.text, level: h.level, start_line: h.line + 1, end_line: endIdx }
   })
 
-  // Per-line nearest enclosing section: last heading at a line <= i, else -1.
   const sectionIndexForLine: number[] = new Array(rawLines.length).fill(-1)
   let currentSection = -1
   let headingIdx = 0
@@ -234,7 +191,6 @@ function computeSections(rawLines: string[]): { sections: SectionRecord[]; secti
   return { sections, sectionIndexForLine }
 }
 
-/** Write JSON atomically (temp file + rename) so a crash cannot leave a truncated sidecar/meta. */
 function writeJsonAtomic(filePath: string, value: unknown): void {
   const tmpPath = `${filePath}.tmp-${process.pid}`
   writeFileSync(tmpPath, JSON.stringify(value, null, 2), 'utf-8')

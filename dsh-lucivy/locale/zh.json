@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "title": "Lucivy",
+    "description": "Lucivy 搜索引擎提供程序（基于本地索引的 BM25），带可编辑的 indexes_dir 设置。"
+  },
+  "card": {
+    "title": "Lucivy 索引设置",
+    "indexesDir": "索引目录",
+    "indexesDirHint": "存放 Lucivy 语料索引的基目录；每个语料索引位于哈希命名的子目录中。",
+    "current": "当前值",
+    "saving": "保存中…",
+    "writeRefused": "更改被拒绝。请刷新页面后重试。",
+    "saved": "索引目录已更新。"
+  }
+}

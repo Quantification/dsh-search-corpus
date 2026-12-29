@@ -1,7 +1,7 @@
 {
   "name": "@quantification/dsh-search-corpus",
   "version": "0.1.0",
-  "description": "DSH plugin bundle providing full-text search over a local text corpus.",
+  "description": "DSH plugin bundle providing full-text search over a local text corpus; Lucivy ships as a standalone engine package (@quantification/dsh-lucivy).",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/yourname/dsh-search-corpus.git",
@@ -13,7 +13,8 @@
   "types": "lib/index.d.ts",
   "license": "MIT",
   "workspaces": [
-    "dsh-search"
+    "dsh-search",
+    "dsh-lucivy"
   ],
   "exports": {
     ".": {
@@ -24,13 +25,8 @@
       "types": "./lib/manager/index.d.ts",
       "default": "./lib/manager/index.js"
     },
-    "./lucivy": {
-      "types": "./lib/lucivy/index.d.ts",
-      "default": "./lib/lucivy/index.js"
-    },
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
-    "./lucivy/locale/*.json": "./locale/lucivy/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,7 +34,6 @@
     "client.js",
     "cordis.patch.yml",
     "locale/**/*.json",
-    "test/fixtures/lucivy-stub/*.md",
     "README.md"
   ],
   "engines": {
@@ -62,10 +57,10 @@
     "build": "tsc -b tsconfig.json",
     "build:clean": "tsc -b tsconfig.json --clean",
     "dump-config": "dsh --profile web --dump-config > ./dump-dsh-config.yml",
-    "test": "node test/search-corpus-e2e.mjs && node test/search-corpus-unit.mjs && node test/search-corpus-lifecycle.mjs && node test/search-corpus-client.mjs && node test/lucivy-contract.test.mjs",
+    "test": "node test/search-corpus-e2e.mjs && node test/search-corpus-unit.mjs && node test/search-corpus-lifecycle.mjs && node test/search-corpus-client.mjs && node dsh-lucivy/test/lucivy-contract.test.mjs",
     "test:e2e": "node test/search-corpus-e2e.mjs",
     "test:unit": "node test/search-corpus-unit.mjs",
-    "test:lucivy": "node test/lucivy-contract.test.mjs"
+    "test:lucivy": "node dsh-lucivy/test/lucivy-contract.test.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",
@@ -74,8 +69,7 @@
     "@deepseek-ai/schemastery": "~3.19.0"
   },
   "dependencies": {
-    "@quantification/dsh-search": "^0.1.0",
-    "lucivy": "^4.6.2"
+    "@quantification/dsh-search": "^0.1.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.1.0",

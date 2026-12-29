@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "title": "Lucivy",
+    "description": "Lucivy search engine provider (BM25 over a local index) with an editable indexes_dir setting."
+  },
+  "card": {
+    "title": "Lucivy index settings",
+    "indexesDir": "Indexes directory",
+    "indexesDirHint": "Base directory where Lucivy corpus indexes are stored; each corpus index lives in a hash-named subdirectory.",
+    "current": "Current value",
+    "saving": "Saving…",
+    "writeRefused": "The change was refused. Reload the page and try again.",
+    "saved": "Indexes directory updated."
+  }
+}

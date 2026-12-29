@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Lucivy",
-    "description": "Lucivy-backed search engine (BM25 over a local index) for @quantification/dsh-search."
-  }
-}
