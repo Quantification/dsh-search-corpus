@@ -4,8 +4,8 @@ Fully customizable Deepseek Harness plugins bundle with pluggable search engines
 
 ## Features
 
-- Multiple search tools over different text corpora, each exposed to agents as a `search_corpus`-style tool.
-- Keywords-search only; for progressive information retrieval we rely on the DSH built-in `read` tool, so they must be in a readable format (e.g. `*.md`, `*.txt`, `*.html`, source code).
+- Multiple search tools over text corpora at your choice, exposed to agents as a `search_corpus`-style tool.
+- Keywords-search only; for progressive information retrieval we rely on the DSH built-in `read` tool, so the corpus files must be in a compatible readable format (e.g. `*.md`, `*.txt`, `*.html`, source code).
 - Customizable tool name, description, and system-prompt section per tool.
 - Pluggable search engines — add a compatible engine plugin to swap the provider.
 
@@ -31,8 +31,15 @@ before first use (building also happens automatically on first registration).
 
 ## Install
 
-IMPORTANT: The Lucivy engine ships as a separate package and must be installed strictly AFTER `dsh-search-corpus` for correct patch composition.
-First install `dsh-search-corpus` (the seam and the manager) and only after it `dsh-lucivy` (or any other compatible search engine plugin). Run from the repository root, strictly in this order:
+IMPORTANT: The Lucivy engine ships as a separate (npm package / dsh package bundle) and must be installed strictly AFTER `dsh-search-corpus` for correct patch composition.
+First install `dsh-search-corpus` (the seam and the manager) and only after it `dsh-lucivy` (or any other compatible search engine plugin). 
+
+Clone the repository (`--depth 1` = only the latest commit):
+```
+git clone --depth 1 https://github.com/Quantification/dsh-search-corpus.git
+```
+
+Run from the repository root, strictly in this order:
 
 ```bash
 dsh plugin --profile web add .
