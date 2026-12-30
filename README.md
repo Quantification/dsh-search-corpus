@@ -31,20 +31,15 @@ before first use (building also happens automatically on first registration).
 
 ## Install
 
-From the repository root, install the bundle:
+IMPORTANT: The Lucivy engine ships as a separate package and must be installed strictly AFTER `dsh-search-corpus` for correct patch composition.
+First install `dsh-search-corpus` (the seam and the manager) and only after it `dsh-lucivy` (or any other compatible search engine plugin). Run from the repository root, strictly in this order:
 
 ```bash
 dsh plugin --profile web add .
+dsh plugin --profile web add ./dsh-lucivy
 ```
 
-The bundle installs the seam and the manager. The Lucivy engine ships as a
-separate package and must be installed after the bundle:
-
-```bash
-dsh plugin --profile web add @quantification/dsh-lucivy
-```
-
-Remove the bundle with:
+Remove the `dsh-search-corpus` bundle with:
 
 ```bash
 dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1

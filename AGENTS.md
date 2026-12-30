@@ -1,13 +1,24 @@
 # AGENTS.md — `@quantification/dsh-search-corpus`
 
-DSH Cordis bundle providing full-text search over a local text corpus.
 
-## The path to Deepseek Harness (DSH) documentation:
+DeepSeek Harness (DSH) Cordis plugins bundle providing full-text keywords search over a local text corpus.
+
+## Relevant facts discovery
+
+To discover facts about DeepSeek Harness (DSH) itself, such as how a feature, setting, plugin, agent preset, tool, or Cordis API of the running installation works:
+ - When within Deepseek Harness in Creator mode: use `/dsh-docs` skill 
+ - otherwise use `grep` and `read`or similar text files search and read tools to access the DSH documentation and source code starting with:
 ```path
 ~\.nvm\versions\node\v24.22.2\lib\node_modules\@deepseek-ai\dsh\docs\
 ``` 
 
-## Project goal
+To access the actual DSH/Cordis configuration, run 
+```bash
+dsh --profile web --dump-config > ./dump-dsh-config.yml
+```
+and inspect the last lines of `dump-dsh-config.yml` (`dsh-search-corpus`-related config rows are appended at the the file end).
+
+## Project structure overview
 
 Three published npm units inside one git root / npm-workspace monorepo: the bundle package at the repository root, the seam package in `dsh-search/`, and the Lucivy engine package in `dsh-lucivy/`. The repository root (`dsh-search-corpus`) and `.git/` are unchanged.
 
@@ -51,16 +62,20 @@ npm run test:lucivy  # lucivy contract suite only (also part of the root chain a
 
 Each published unit compiles TypeScript from `src/` to `lib/` (bundle subpaths compile to `lib/manager`; `dsh-lucivy` compiles to `dsh-lucivy/lib/`); `lib/` is a build artifact and is not committed. Do not run `npm install` from inside `dsh-search/` or `dsh-lucivy/`.
 
-DSH add (strictly from the root dir):
+## DSH add/remove plugins
 
+DSH add (strictly from the root dir):
+IMPORTANT: The Lucivy engine `dsh-lucivy` (or any other compatible search engine plugin) must be installed strictly AFTER `dsh-search-corpus` for correct patch composition.
 ```bash
 dsh plugin --profile web add .
+dsh plugin --profile web add ./dsh-lucivy
 ```
 
 DSH remove:
 
 ```bash
 dsh plugin --profile web remove @quantification/dsh-search-corpus 2>&1
+dsh plugin --profile web remove @quantification/dsh-lucivy
 ```
 
 
