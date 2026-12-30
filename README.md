@@ -1,21 +1,25 @@
-# Agent-facing full-text/keyword search over local text corpus
+# DSH local search tools hub: full-text/keyword search over local text corpus
 
-Fully customizable Deepseek Harness plugins bundle with pluggable search engines.
+#### Batteries included: install, select corpus root dir, pick meaningful tool name, adjust the tool description: now your agent has the tool for domain-specific progressive info retrieval.
 
 ## Features
 
 - Multiple search tools over text corpora at your choice, exposed to agents as a `search_corpus`-style tool.
 - Keywords-search only; for progressive information retrieval we rely on the DSH built-in `read` tool, so the corpus files must be in a compatible readable format (e.g. `*.md`, `*.txt`, `*.html`, source code).
-- Customizable tool name, description, and system-prompt section per tool.
-- Pluggable search engines — add a compatible engine plugin to swap the provider.
+- Customizable texts corpus, agent-facing tool name, description, and system-prompt section. 
+- Pluggable search engines — bring your own search engine (BYOSE), use it with any text corpus.
+- Built-in [Lucivy search engine](https://github.com/L-Defraiteur/lucivy) is designed to provide maximally precise deterministic search tool to AI-agents. Configurable fuzzy metric (`levenstein` vs. `jaro-winkler`, `min_similarity`, `strict_separators`, regex mode), BM25 parameters.
 
 ## Settings
 
-Overview of the plugin settings page:
+Overview of the **Plugins** -> Installed plugins -> **Search corpus** settings page:
 
 ![Plugin settings page](docs/images/Plugin_settings_page_1.png)
 
-Expanded tool settings card view, inline alert, and red toast alert when building a search index for an invalid corpus path:
+The bundle's settings card owns the editable per-tool
+settings (name, engine id, corpus path, registration and index toggles). 
+
+Screenshot: expanded tool settings card view, inline alert, and red toast alert when building a search index for an invalid corpus path:
 
 ![Tool settings card with alerts](docs/images/Plugin_settings_page_2.png)
 
@@ -58,10 +62,7 @@ Remove Lucivy with:
 dsh plugin --profile web remove @quantification/dsh-lucivy
 ```
 
-## Settings
-
-The bundle's manager card (`dsh-search-manager`) owns the editable per-tool
-settings (name, engine id, corpus path, registration and index toggles).
+## Lucivy settings
 
 The Lucivy package registers its own settings namespace `dsh-lucivy` with a
 single editable field, exposed through a **Lucivy index settings** card on the

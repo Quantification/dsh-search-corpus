@@ -13,7 +13,7 @@ export const DEFAULT_TOOLS: ToolSetting[] = [
     // Relative starter path: the manager resolves relative corpus paths
     // against the bundle package root, and this stub corpus ships in the
     // package — the starter tool works out of the box; edit to taste.
-    path_to_corpus: 'test/fixtures/lucivy-stub',
+    path_to_corpus: '/dsh-lucivy/test/fixtures/lucivy-stub',
     registrationToggle: false,
     registrationDiagnostic: '',
     registrationDiagnosticCode: '',
